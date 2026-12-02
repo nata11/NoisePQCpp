@@ -135,12 +135,12 @@ STRESS_CLIENTS=(1 5 10)
 STRESS_ITER_PER_CLIENT=20
 BENCH_MIN_TIME="3s"
 
-# Network modes: ik/kk variants require out-of-band static key exchange
-# which is not yet implemented in the bench_client/server protocol.
-# Only nn and xx modes (and their PQ/HFS variants) work currently.
-CLASSICAL_MODES=(nn xx)
-PQ_MODES=(pqnn pqxx)
-HFS_MODES=(nnhfs xxhfs)
+# Network modes. The ik and kk modes use static keys that both sides know
+# before the handshake: step 6 makes them with bench_server --keygen, one key
+# directory per mode, before that mode's run.
+CLASSICAL_MODES=(nn xx ik kk)
+PQ_MODES=(pqnn pqxx pqik pqkk)
+HFS_MODES=(nnhfs xxhfs ikhfs kkhfs)
 ALL_NET_MODES=("${CLASSICAL_MODES[@]}" "${PQ_MODES[@]}" "${HFS_MODES[@]}")
 STRESS_MODES=(xx pqxx xxhfs)
 
@@ -161,6 +161,7 @@ trap cleanup EXIT INT TERM
 
 # ---------------------------------------------------------------------------
 # Helper: wait for server with timeout
+# Returns the server's exit status, or 124 if it had to be killed.
 # ---------------------------------------------------------------------------
 wait_for_server() {
     local pid=$1
@@ -174,6 +175,25 @@ wait_for_server() {
         echo "  [WARN] Server PID $pid did not exit within ${timeout}s, killing..."
         kill "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
+        return 124
+    fi
+    wait "$pid"
+}
+
+# ---------------------------------------------------------------------------
+# Helper: wait for the server of one run and stop the script unless it exited 0
+# ---------------------------------------------------------------------------
+require_server_success() {
+    local what=$1
+    local pid=$2
+    local timeout=$3
+    local status=0
+    wait_for_server "$pid" "$timeout" || status=$?
+    SERVER_PID=""
+    if [[ "$status" -eq 124 ]]; then
+        die "$what: bench_server had to be killed after ${timeout}s"
+    elif [[ "$status" -ne 0 ]]; then
+        die "$what: bench_server exited with status $status"
     fi
 }
 
@@ -282,7 +302,12 @@ if [[ -z "$CXX_COMPILER" ]]; then
     done
 fi
 
-if GIT_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse HEAD 2>/dev/null)"; then
+# An empty prefix means the project root is the top of a git work tree. A copy
+# inside another repository would otherwise report that repository's commit.
+if GIT_PREFIX="$(git -C "$PROJECT_ROOT" rev-parse --show-prefix 2>/dev/null)" \
+    && [[ -z "$GIT_PREFIX" ]] \
+    && GIT_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse HEAD 2>/dev/null)"; then
+    GIT_TREE="$(git -C "$PROJECT_ROOT" rev-parse 'HEAD^{tree}')"
     if [[ -z "$(git -C "$PROJECT_ROOT" status --porcelain)" ]]; then
         GIT_CLEAN="yes"
     else
@@ -290,6 +315,7 @@ if GIT_COMMIT="$(git -C "$PROJECT_ROOT" rev-parse HEAD 2>/dev/null)"; then
     fi
 else
     GIT_COMMIT="unknown (not a git checkout)"
+    GIT_TREE="unknown (not a git checkout)"
     GIT_CLEAN="unknown"
 fi
 
@@ -299,6 +325,9 @@ fi
     echo ""
     echo "--- Source ---"
     echo "Commit: $GIT_COMMIT"
+    # The tree hash names the committed sources without their history, so it
+    # is the same in every clone or mirror of this content.
+    echo "Tree: $GIT_TREE"
     echo "Working tree clean: $GIT_CLEAN"
     echo ""
     echo "--- OS ---"
@@ -408,27 +437,47 @@ for mode in "${ALL_NET_MODES[@]}"; do
         (( NET_PORT++ ))
     done
 
-    # Start server
-    "$NET_BIN/bench_server" --mode "$mode" --port "$NET_PORT" --count "$NET_ITERATIONS" --quiet &
+    # ik and kk modes: make the key files, then give each side the options it needs
+    SERVER_KEYS=()
+    CLIENT_KEYS=()
+    KEY_DIR="$TMPDIR_BENCH/keys_$mode"
+    case "$mode" in
+        ik|pqik|ikhfs)
+            "$NET_BIN/bench_server" --mode "$mode" --keygen "$KEY_DIR" --quiet \
+                || die "network mode $mode: key generation failed"
+            SERVER_KEYS=(--static-key "$KEY_DIR/server.key")
+            CLIENT_KEYS=(--remote-static "$KEY_DIR/server.pub")
+            ;;
+        kk|pqkk|kkhfs)
+            "$NET_BIN/bench_server" --mode "$mode" --keygen "$KEY_DIR" --quiet \
+                || die "network mode $mode: key generation failed"
+            SERVER_KEYS=(--static-key "$KEY_DIR/server.key" --remote-static "$KEY_DIR/client.pub")
+            CLIENT_KEYS=(--static-key "$KEY_DIR/client.key" --remote-static "$KEY_DIR/server.pub")
+            ;;
+    esac
+
+    # Start server (the ${array[@]+...} form is for bash 3.2, where an empty
+    # array is an unbound variable under set -u)
+    "$NET_BIN/bench_server" --mode "$mode" --port "$NET_PORT" --count "$NET_ITERATIONS" --quiet \
+        ${SERVER_KEYS[@]+"${SERVER_KEYS[@]}"} &
     SERVER_PID=$!
     sleep 1
 
     # Verify server started
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-        echo "  [WARN] Server for mode=$mode failed to start, skipping..."
         SERVER_PID=""
-        (( NET_PORT++ ))
-        continue
+        die "network mode $mode: bench_server failed to start"
     fi
 
     # Run client
     "$NET_BIN/bench_client" --mode "$mode" --port "$NET_PORT" \
         --iterations "$NET_ITERATIONS" \
-        --output "$TMPDIR_BENCH/net_${mode}.csv" --quiet || true
+        --output "$TMPDIR_BENCH/net_${mode}.csv" --quiet \
+        ${CLIENT_KEYS[@]+"${CLIENT_KEYS[@]}"} \
+        || die "network mode $mode: bench_client failed"
 
     # Wait for server to exit
-    wait_for_server "$SERVER_PID" 30
-    SERVER_PID=""
+    require_server_success "network mode $mode" "$SERVER_PID" 30
     (( NET_PORT++ ))
 done
 
@@ -481,19 +530,17 @@ for mode in "${STRESS_MODES[@]}"; do
         sleep 1
 
         if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-            echo "  [WARN] Server for stress mode=$mode failed to start, skipping..."
             SERVER_PID=""
-            (( NET_PORT++ ))
-            continue
+            die "stress mode $mode (clients=$num_clients): bench_server failed to start"
         fi
 
         # Run stress test
         "$NET_BIN/bench_stress" --mode "$mode" --port "$NET_PORT" \
             --clients "$num_clients" --iterations "$STRESS_ITER_PER_CLIENT" \
-            --output "$DATA_DIR/stress_results.csv" --quiet || true
+            --output "$DATA_DIR/stress_results.csv" --quiet \
+            || die "stress mode $mode (clients=$num_clients): bench_stress failed"
 
-        wait_for_server "$SERVER_PID" 60
-        SERVER_PID=""
+        require_server_success "stress mode $mode (clients=$num_clients)" "$SERVER_PID" 60
         (( NET_PORT++ ))
     done
 done

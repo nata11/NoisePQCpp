@@ -1,0 +1,32 @@
+# Botan amalgamation manifest for NoisePQC++.
+# Written by third_party/botan/RegenerateBotan.cmake. Do not edit by hand.
+botan-version: 3.14.1
+tarball-url: https://botan.randombit.net/releases/Botan-3.14.1.tar.xz
+tarball-sha256: 5b85cba0f014d344eb8e9919aee0a3bdc31e16acb05816410025be9bee1e0930
+policy-file-sha256: f9584d397e109bb5a64413bcf1be3589796d3e425364bae9a3b3ab279b00a647
+generator: third_party/botan/RegenerateBotan.cmake
+
+[plat_mac_arm64]
+configure: configure.py --with-build-dir=build-minimal-amalg --minimized-build --amalgamation --disable-cc-tests --disable-deprecated-features --disable-shared-library --cc=clang --os=macos --cpu=arm64 --cc-min-version=21.0 --cc-bin=clang++ --system-cert-bundle=/noisepqc/no-system-cert-bundle --enable-modules=ml_kem,x25519,x448,chacha20poly1305,aes*,gcm,ghash*,chacha*,poly1305*,sha2_32*,sha2_64*,blake2,blake2s,system_rng,hex,hkdf,os_utils --disable-modules=chacha_rng --module-policy=noisepqc
+a27a030ac25c2b5c757536ed57fdb82665cb25020266103b07405e017db9b415  plat_mac_arm64/botan_all.h
+c5af68361cd740f8913ae7e22ffddab4ee491ca78fec34b029e2c97e626f4573  plat_mac_arm64/botan_all.cpp
+
+[plat_linux_arm64]
+configure: configure.py --with-build-dir=build-minimal-amalg --minimized-build --amalgamation --disable-cc-tests --disable-deprecated-features --disable-shared-library --cc=clang --os=linux --cpu=aarch64 --cc-min-version=21.0 --cc-bin=clang++ --system-cert-bundle=/noisepqc/no-system-cert-bundle --enable-modules=ml_kem,x25519,x448,chacha20poly1305,aes*,gcm,ghash*,chacha*,poly1305*,sha2_32*,sha2_64*,blake2,blake2s,system_rng,hex,hkdf,os_utils --disable-modules=chacha_rng --module-policy=noisepqc
+a27a030ac25c2b5c757536ed57fdb82665cb25020266103b07405e017db9b415  plat_linux_arm64/botan_all.h
+b2e8f249b6fff98778f4d48e898a9ab18eb6eab599a5eb4b7a23546e21bcd5b3  plat_linux_arm64/botan_all.cpp
+
+[plat_linux_x86_clang]
+configure: configure.py --with-build-dir=build-minimal-amalg --minimized-build --amalgamation --disable-cc-tests --disable-deprecated-features --disable-shared-library --cc=clang --os=linux --cpu=x86_64 --cc-min-version=21.0 --cc-bin=clang++ --system-cert-bundle=/noisepqc/no-system-cert-bundle --enable-modules=ml_kem,x25519,x448,chacha20poly1305,aes*,gcm,ghash*,chacha*,poly1305*,sha2_32*,sha2_64*,blake2,blake2s,system_rng,hex,hkdf,os_utils --disable-modules=chacha_rng --module-policy=noisepqc
+4b7dca8806409d9980d404d0f63dad9e9f9c2fc3ec28ae9e1aea743dd764adf4  plat_linux_x86_clang/botan_all.h
+2b850bed066b00158e816e57513eb46a7e2ba4defd809b7c303703cadd20c2d4  plat_linux_x86_clang/botan_all.cpp
+
+[plat_linux_x86_gcc]
+configure: configure.py --with-build-dir=build-minimal-amalg --minimized-build --amalgamation --disable-cc-tests --disable-deprecated-features --disable-shared-library --cc=gcc --os=linux --cpu=x86_64 --cc-min-version=15.2 --cc-bin=g++ --system-cert-bundle=/noisepqc/no-system-cert-bundle --enable-modules=ml_kem,x25519,x448,chacha20poly1305,aes*,gcm,ghash*,chacha*,poly1305*,sha2_32*,sha2_64*,blake2,blake2s,system_rng,hex,hkdf,os_utils --disable-modules=chacha_rng --module-policy=noisepqc
+4b7dca8806409d9980d404d0f63dad9e9f9c2fc3ec28ae9e1aea743dd764adf4  plat_linux_x86_gcc/botan_all.h
+060996bc2b38c82bc0cce9bfd6b9d6cef9c6b9a031bbd14cc778876ff74a26a2  plat_linux_x86_gcc/botan_all.cpp
+
+[plat_win_x86]
+configure: configure.py --with-build-dir=build-minimal-amalg --minimized-build --amalgamation --disable-cc-tests --disable-deprecated-features --disable-shared-library --cc=msvc --os=windows --cpu=x86_64 --cc-min-version=19.44 --cc-bin=cl --prefix=/botan --libdir=/botan/lib --system-cert-bundle=/noisepqc/no-system-cert-bundle --enable-modules=ml_kem,x25519,x448,chacha20poly1305,aes*,gcm,ghash*,chacha*,poly1305*,sha2_32*,sha2_64*,blake2,blake2s,system_rng,hex,hkdf,os_utils --disable-modules=chacha_rng --module-policy=noisepqc
+ff89e4456f5004ffa660b36b0b93827c7f9f31657fab59575e256063cea142bf  plat_win_x86/botan_all.h
+aa6e200a94773158b6b6699cd4eec56b684b615144f9b7c8b0509599344d7ab4  plat_win_x86/botan_all.cpp

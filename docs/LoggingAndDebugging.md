@@ -1,7 +1,7 @@
 # Logging and Debugging Guide
 
-**Version**: 1.1.0
-**Last Updated**: 2026-11-13
+**Version**: 1.2.0
+**Last Updated**: 2026-12-02
 
 This guide explains how to build and use the debug version of NoisePQC++ to observe detailed state transitions during Noise Protocol handshakes, including classical, post-quantum (PQ), and hybrid forward secrecy (HFS) patterns.
 
@@ -45,9 +45,17 @@ The debug system uses **color-coded, hierarchical logging** that clearly shows:
 
 ## Debug vs Production Builds
 
-NoisePQC++ supports two build modes controlled by the `NOISE_DEBUG_BUILD` CMake option:
+NoisePQC++ has two kinds of build: a debug build with logging, and a production build without it. The `NOISE_DEBUG_BUILD` CMake option selects between them. It has three values:
 
-### Debug Build (`NOISE_DEBUG_BUILD=ON`, default)
+| Value | Effect |
+| --- | --- |
+| `AUTO` (default) | A Debug configuration is a debug build. Every other configuration is a production build |
+| `ON` | Every configuration is a debug build |
+| `OFF` | Every configuration is a production build |
+
+With a single-config generator the configuration is `CMAKE_BUILD_TYPE` (a tree configured without one is not a Debug configuration and does not log under `AUTO`); with Ninja Multi-Config it is the `--config` of each build. Before 1.2.0 the default was `ON`. A build tree that was configured then keeps its cached value until it is reconfigured with `-DNOISE_DEBUG_BUILD=AUTO` or replaced by a fresh tree.
+
+### Debug Build (the Debug configuration by default, or `NOISE_DEBUG_BUILD=ON`)
 
 **Features**:
 - Uses debug-enabled module files: `CipherState.debug.cppm`, `SymmetricState.debug.cppm`, `HandshakeState.debug.cppm`
@@ -69,7 +77,7 @@ NoisePQC++ supports two build modes controlled by the `NOISE_DEBUG_BUILD` CMake 
 - Console I/O can slow down high-throughput applications
 - Recommended for development, **not** for production
 
-### Production Build (`NOISE_DEBUG_BUILD=OFF`)
+### Production Build (every other configuration by default, or `NOISE_DEBUG_BUILD=OFF`)
 
 **Features**:
 - Uses optimized module files: `CipherState.cppm`, `SymmetricState.cppm`, `HandshakeState.cppm`
@@ -166,11 +174,12 @@ cmake --build build-debug
 After building, verify debug mode is active:
 
 ```bash
-# You should see this message during configuration:
-"NoisePQC++: Debug build with logging ENABLED"
+# You should see one of these messages during configuration:
+"NoisePQC++: debug logging in the Debug configuration only (NOISE_DEBUG_BUILD=AUTO)"
+"NoisePQC++: debug logging in every configuration (NOISE_DEBUG_BUILD=ON)"
 
-# If you see this instead, logging is disabled:
-"NoisePQC++: Production build with logging DISABLED"
+# If you see this instead, logging is disabled in every configuration:
+"NoisePQC++: debug logging disabled (NOISE_DEBUG_BUILD=OFF)"
 ```
 
 ---
@@ -238,7 +247,7 @@ int main() {
 
 ### Production Build Behavior
 
-**Important**: In production builds (`NOISE_DEBUG_BUILD=OFF`), these functions are **no-ops** (inline empty functions). They will not generate any warnings or errors, allowing you to leave logging control code in your application without any runtime cost.
+**Important**: In production builds (a non-Debug configuration by default, or `NOISE_DEBUG_BUILD=OFF`), these functions are **no-ops** (inline empty functions). They will not generate any warnings or errors, allowing you to leave logging control code in your application without any runtime cost.
 
 ```cpp
 // This code works in both debug and production builds:
@@ -610,7 +619,7 @@ The debug logging colors are optimized for dark terminal backgrounds. When you n
 
 ### Prerequisites
 
-- A debug build with `pattern_zoo` compiled (see [Building in Debug Mode](#building-in-debug-mode)); the script runs `cmake-build-debug-clang-21/bin/Debug/examples/pattern_zoo`, or the Debug `pattern_zoo` (built with `NOISE_DEBUG_BUILD=ON`) that the `PATTERN_ZOO` environment variable points to
+- A debug build with `pattern_zoo` compiled (see [Building in Debug Mode](#building-in-debug-mode)); the script runs `cmake-build-debug-clang-21/bin/Debug/examples/pattern_zoo`, or the `pattern_zoo` with debug logging (a Debug configuration by default, or `NOISE_DEBUG_BUILD=ON`) that the `PATTERN_ZOO` environment variable points to
 - **aha** (Ansi HTML Adapter): `brew install aha`
 - **Google Chrome** (only required for `--png` output)
 - **ImageMagick** (optional, auto-trims PNG whitespace): `brew install imagemagick`
@@ -718,7 +727,7 @@ Debug builds have performance characteristics you should be aware of:
 - Use production builds for load/stress testing
 
 **Production**:
-- **Always use production builds** (`NOISE_DEBUG_BUILD=OFF`)
+- **Always use production builds** (a Release configuration with the default, or `NOISE_DEBUG_BUILD=OFF`)
 - Zero overhead from disabled logging
 - Optimal performance and binary size
 
@@ -752,7 +761,7 @@ auto finalMsg = hs.WriteMessage(finalPayload);
    ```bash
    # Check CMake configuration output:
    cmake -B build-debug -S . -G Ninja -DCMAKE_TOOLCHAIN_FILE=<toolchain file> -DNOISE_DEBUG_BUILD=ON
-   # Should see: "NoisePQC++: Debug build with logging ENABLED"
+   # Should see: "NoisePQC++: debug logging in every configuration (NOISE_DEBUG_BUILD=ON)"
    ```
 
 2. **Enable logging explicitly**:
@@ -916,8 +925,8 @@ The NoisePQC++ debug logging system provides:
 ✅ **Presentation-ready capture** via `scripts/capture_debug_output.sh`
 
 **Key Takeaways**:
-- Use **debug builds** (`-DNOISE_DEBUG_BUILD=ON`) during development
-- Use **production builds** (`-DNOISE_DEBUG_BUILD=OFF`) for deployment
+- Use **debug builds** (a Debug configuration, or `-DNOISE_DEBUG_BUILD=ON`) during development
+- Use **production builds** (a Release configuration, or `-DNOISE_DEBUG_BUILD=OFF`) for deployment
 - Control logging at **runtime** with `Enable/DisableAllLogging()`
 - Debug output is **hierarchical** and **color-coded** for readability
 - Logging shows **token processing**, **DH operations**, **state transitions**, and **message flows**
@@ -931,6 +940,6 @@ The NoisePQC++ debug logging system provides:
 - [Pattern Guide](PatternGuide.md) - Noise pattern selection guide
 - [examples/README.md](../examples/README.md) - Example programs
 
-**Version**: NoisePQC++ v1.1.0
-**Botan**: 3.13.0
+**Version**: NoisePQC++ v1.2.0
+**Botan**: 3.14.1
 **Catch2**: v3.16.1

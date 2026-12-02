@@ -27,10 +27,10 @@ set(CMAKE_RANLIB /usr/lib/llvm-21/bin/llvm-ranlib CACHE FILEPATH "")
 #            capable hardware. Never use host-native tuning here.
 #   aarch64: BCM2712 / Cortex-A76 (Raspberry Pi 5), which has the ARMv8
 #            crypto extensions (AES, PMULL, SHA1, SHA2); with Clang,
-#            -mcpu=cortex-a76 enables them at compile time (the bundled
-#            Botan still takes its portable code paths on Linux arm64; see
-#            the known limitation in docs/BuildGuide.md). Also a portable
-#            baseline for Ubuntu 26 arm64 hosts, newer cores included.
+#            -mcpu=cortex-a76 enables them at compile time. Since 1.2.0 the
+#            bundled Botan detects them at run time on Linux arm64, so this
+#            flag is the baseline, not a ceiling. Also a portable baseline
+#            for Ubuntu 26 arm64 hosts, newer cores included.
 # CMAKE_HOST_SYSTEM_PROCESSOR, not CMAKE_SYSTEM_PROCESSOR: the latter is not
 # yet set when a toolchain file is read.
 # The value is a cache default: -DNOISE_BOTAN_ARCH_FLAGS=<flags> overrides it

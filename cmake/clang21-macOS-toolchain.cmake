@@ -1,6 +1,6 @@
 # CMake Toolchain file for Clang 21 on macOS (Homebrew LLVM), Apple Silicon only.
 # This file configures the build to use the Clang 21 compiler and link against libc++.
-# Requires CMake >= 4.3 (see cmake_minimum_required in the top-level CMakeLists.txt).
+# Requires CMake >= 4.4 (see cmake_minimum_required in the top-level CMakeLists.txt).
 #
 # Apple Silicon only: Homebrew's prefix there is /opt/homebrew. Intel macOS
 # is not supported since NoisePQC++ 1.1.0 (see cmake/PlatformDetection.cmake).

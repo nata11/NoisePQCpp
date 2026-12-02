@@ -1,0 +1,2 @@
+# Line endings in these files must never be converted: the configure-time integrity check hashes them.
+third_party/botan/** -text

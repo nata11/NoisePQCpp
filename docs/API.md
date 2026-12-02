@@ -1,9 +1,9 @@
 # API Reference
 
-**Version**: 1.1.0
-**Last Updated**: 2026-11-13
+**Version**: 1.2.0
+**Last Updated**: 2026-12-02
 
-This document provides a comprehensive reference for the NoisePQC++ v1.1.0 public API, including classical, post-quantum (PQNoise), and hybrid forward secrecy (HFS) features.
+This document provides a comprehensive reference for the NoisePQC++ v1.2.0 public API, including classical, post-quantum (PQNoise), and hybrid forward secrecy (HFS) features.
 
 ## Table of Contents
 
@@ -109,7 +109,7 @@ constexpr std::size_t M1024_CIPHERTEXT_SIZE = 1568;
 
 ## Logging Control
 
-**Note**: The logging functions exist in every build; they log only when `NOISE_DEBUG_BUILD` is ON (the default) and are no-ops otherwise.
+**Note**: The logging functions exist in every build; they log only when debug logging is built in (the Debug configuration by default) and are no-ops otherwise.
 
 ### Global Logging Control
 
@@ -1121,7 +1121,7 @@ Protocol proto4("Noise_XXhfs_25519+M768_ChaChaPoly_SHA256");
 - `"Noise_XXhfs_448+M1024_AESGCM_SHA512"` - HFS with X448 + ML-KEM-1024
 
 **Accepted names**: every field is checked at construction, in both the string and the component constructors:
-- `PATTERN`: a name in the pattern registry (`GetPatternRegistry()`). HFS names are looked up in full: the 35 registered `hfs` patterns are the 12 fundamental interactive patterns (`NNhfs` … `IXhfs`) and the 23 deferred ones (`NK1hfs`, `NX1hfs`, `X1Nhfs`, `X1Khfs`, `XK1hfs`, `X1K1hfs`, `X1Xhfs`, `XX1hfs`, `X1X1hfs`, `K1Nhfs`, `K1Khfs`, `KK1hfs`, `K1K1hfs`, `K1Xhfs`, `KX1hfs`, `K1X1hfs`, `I1Nhfs`, `I1Khfs`, `IK1hfs`, `I1K1hfs`, `I1Xhfs`, `IX1hfs`, `I1X1hfs`). No other `hfs` name is derived at parse time (`Nhfs`, `NNpsk0hfs`, `pqXXhfs` are rejected).
+- `PATTERN`: in the string constructor, a name in the pattern registry (`GetPatternRegistry()`); the constructors that take a `HandshakePattern` accept any pattern that `HandshakePattern::IsValid` accepts and that fits the algorithms (the combination rules below). HFS names are looked up in full: the 35 registered `hfs` patterns are the 12 fundamental interactive patterns (`NNhfs` … `IXhfs`) and the 23 deferred ones (`NK1hfs`, `NX1hfs`, `X1Nhfs`, `X1Khfs`, `XK1hfs`, `X1K1hfs`, `X1Xhfs`, `XX1hfs`, `X1X1hfs`, `K1Nhfs`, `K1Khfs`, `KK1hfs`, `K1K1hfs`, `K1Xhfs`, `KX1hfs`, `K1X1hfs`, `I1Nhfs`, `I1Khfs`, `IK1hfs`, `I1K1hfs`, `I1Xhfs`, `IX1hfs`, `I1X1hfs`). No other `hfs` name is derived at parse time (`Nhfs`, `NNpsk0hfs`, `pqXXhfs` are rejected).
 - `DH` / `KEM`: `25519`, `448`, `M512`, `M768`, `M1024` (see `Dh`).
 - `CIPHER`: `ChaChaPoly`, `AESGCM` (see `Cipher`).
 - `HASH`: `SHA256`, `SHA512`, `BLAKE2b`, `BLAKE2s` (see `Hash`).
@@ -1134,6 +1134,8 @@ Protocol proto4("Noise_XXhfs_25519+M768_ChaChaPoly_SHA256");
 Before 1.1.0 these combinations constructed and failed one or two messages into the handshake.
 
 **Throws**: `ProtocolNotSupportedError` for an unknown or malformed name (including a `DH+KEM` field without an `hfs` pattern, or the reverse), an unregistered pattern, or an incompatible combination; `NoiseError` if Botan cannot construct an algorithm.
+
+Since 1.2.0 the two constructors that take a `HandshakePattern` also run `HandshakePattern::IsValid` on it, and throw `ProtocolNotSupportedError` if the pattern is rejected. The exception does not say why; `IsValid` returns the reason (see [Pattern Validity and the HFS Modifier](#pattern-validity-and-the-hfs-modifier)). The string constructor takes registered patterns only, and every registered pattern is valid.
 
 ### Public Members
 
@@ -1222,8 +1224,22 @@ struct HandshakePattern {
 
     [[nodiscard]] std::string_view String() const;
     void describe(std::ostream& os) const;
+
+    // Checks a pattern against the validity rules; an error message on failure
+    static std::expected<void, std::string> IsValid(const HandshakePattern& pa);
 };
+
+// The HFS variant of a classical interactive pattern (name + "hfs", e1 and ekem1 inserted)
+[[nodiscard]] HandshakePattern ApplyHFSModifier(const HandshakePattern& base);
 ```
+
+### Pattern Validity and the HFS Modifier
+
+**`HandshakePattern::IsValid(pattern)`** checks a pattern against the handshake pattern validity rules of the Noise specification (Section 7.3), extended for the PQNoise KEM tokens and the HFS tokens. It returns success, or an error message that describes the violation. Every registered pattern passes. The HFS rules are: `e1` needs its sender's `e`, `ekem1` needs `ee` and the peer's `e1`, and a pattern that has `e1` must have an `ekem1`. The last rule is new in 1.2.0 (error message `HFS e1 requires an ekem1`).
+
+**`ApplyHFSModifier(base)`** builds the HFS variant of a classical interactive pattern. It inserts `e1` directly after the first DH token (`ee`, `es`, `se`, `ss`) that follows the first `e` in that message, or directly after `e` when no DH follows it, and it inserts `ekem1` directly after the first `ee`. Before 1.2.0, `e1` followed the last DH of its message; the two rules give different messages for KKhfs and IKhfs only.
+
+**Throws** (`ApplyHFSModifier`, since 1.2.0): `NoiseError` if a message of the base pattern already has `e1` or `ekem1` (`HFS base pattern already has HFS tokens`), or if the base has no `e` or no `ee`, which is the case for every one-way pattern and every PQ pattern (`HFS base pattern needs both e and ee`). Before 1.2.0 the function returned a pattern in these cases.
 
 ### Pattern Tokens
 

@@ -40,23 +40,21 @@ public:
     BenchClient(const ModeConfig& config,
                 const std::string& host,
                 std::uint16_t port,
+                StaticKeys keys,
                 std::chrono::milliseconds artificial_latency = std::chrono::milliseconds{0})
         : config_(config)
         , protocol_(config.protocol_str)
         , prologue_(create_prologue(config.mode))
         , host_(host)
         , port_(port)
-        , latency_(artificial_latency) {
+        , latency_(artificial_latency)
+        , client_static_(std::move(keys.local))
+        , remote_static_(std::move(keys.remote)) {
 
-        // Generate client's static keypair if needed
-        if (pattern_needs_static(config.mode)) {
+        // Generate client's static keypair if the pattern has one and no key file was given
+        if (client_static_.IsEmpty() && pattern_needs_static(config.mode)) {
             client_static_ = protocol_.dh.GenerateKeypair();
         }
-    }
-
-    // Set remote static public key (for IK, KK patterns)
-    void set_remote_static(const PublicKey& remote_static) {
-        remote_static_ = remote_static;
     }
 
     HandshakeTiming run_timed_handshake() {
@@ -77,12 +75,6 @@ public:
             // Start handshake timing
             auto handshake_start = std::chrono::high_resolution_clock::now();
 
-            // For KK patterns, send our static key out-of-band first
-            if (responder_needs_remote_static(config_.mode)) {
-                send_framed(socket, client_static_.public_key);
-                timing.bytes_sent += client_static_.public_key.size() + 4;
-            }
-
             // Create handshake state
             HandshakeConfig hs_config{
                 .protocol = protocol_,
@@ -91,7 +83,7 @@ public:
                 .localStatic = client_static_
             };
 
-            // Set remote static for IK/KK patterns
+            // IK/KK patterns: the server's static key is pre-known (--remote-static)
             if (initiator_needs_remote_static(config_.mode)) {
                 hs_config.remoteStatic = remote_static_;
             }
@@ -165,9 +157,20 @@ void print_usage(const char* program) {
     std::println("  --port <port>      Server port (default: {})", DEFAULT_PORT);
     std::println("  --iterations <n>   Number of handshakes (default: 100)");
     std::println("  --latency <ms>     Artificial latency in milliseconds (default: 0)");
-    std::println("  --output <file>    CSV output file (default: stdout)");
+    std::println("  --output <file>    CSV output file (default: none)");
+    std::println("  --static-key <file>");
+    std::println("                     The client's static key pair (client.key).");
+    std::println("                     Required in kk, pqkk, kkhfs. Without it, the other");
+    std::println("                     modes with a static key generate a fresh one.");
+    std::println("  --remote-static <file>");
+    std::println("                     The server's static public key (server.pub).");
+    std::println("                     Required in ik, kk, pqik, pqkk, ikhfs, kkhfs.");
     std::println("  --quiet            Suppress progress output");
     std::println("  --help             Show this help");
+    std::println("\nKey files are made beforehand with: bench_server --mode <mode> --keygen <dir>");
+    std::println("An option the mode does not use is ignored with a warning.");
+    std::println("\nExit status: 0 if every handshake succeeded; 1 if fewer succeeded than");
+    std::println("--iterations, or on a usage or key file error.");
 }
 
 int main(int argc, char* argv[]) {
@@ -177,6 +180,8 @@ int main(int argc, char* argv[]) {
     std::size_t iterations = 100;
     std::chrono::milliseconds latency{0};
     std::string output_file;
+    std::string static_key_file;
+    std::string remote_static_file;
     bool quiet = false;
 
     // Parse arguments
@@ -194,6 +199,12 @@ int main(int argc, char* argv[]) {
             latency = std::chrono::milliseconds(std::stoi(argv[++i]));
         } else if (arg == "--output" && i + 1 < argc) {
             output_file = argv[++i];
+        } else if (arg == "--static-key" || arg == "--remote-static") {
+            if (i + 1 >= argc) {
+                std::println(stderr, "Error: {} needs a file", arg);
+                return 1;
+            }
+            (arg == "--static-key" ? static_key_file : remote_static_file) = argv[++i];
         } else if (arg == "--quiet") {
             quiet = true;
         } else if (arg == "--help") {
@@ -211,6 +222,9 @@ int main(int argc, char* argv[]) {
     try {
         auto config = get_mode_config(mode);
 
+        // Key files are read, and a missing required option is an error, before any connection
+        auto keys = load_static_keys(config, true, static_key_file, remote_static_file);
+
         if (!quiet) {
             std::println("Benchmark Client");
             std::println("  Mode:       {} ({})", config.mode, config.description);
@@ -219,7 +233,7 @@ int main(int argc, char* argv[]) {
             std::println("  Latency:    {} ms", latency.count());
         }
 
-        BenchClient client(config, host, port, latency);
+        BenchClient client(config, host, port, std::move(keys), latency);
 
         // Run benchmark
         auto results = client.run_benchmark(iterations);
@@ -248,6 +262,11 @@ int main(int argc, char* argv[]) {
             if (!quiet) {
                 std::println("\nResults written to: {}", output_file);
             }
+        }
+
+        if (stats.count < iterations) {
+            std::println(stderr, "{}/{} handshakes succeeded", stats.count, iterations);
+            return 1;
         }
 
     } catch (const std::exception& e) {

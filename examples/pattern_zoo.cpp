@@ -479,7 +479,7 @@ int main(int argc, char* argv[]) {
             return 1;
         }
 
-        // Enable comprehensive logging (a no-op unless built with NOISE_DEBUG_BUILD=ON, the default)
+        // Enable comprehensive logging (a no-op unless built with debug logging, the Debug configuration by default)
         Noise::EnableAllLogging();
 
         print_separator("NOISE PROTOCOL HANDSHAKE PATTERNS DEMONSTRATION");

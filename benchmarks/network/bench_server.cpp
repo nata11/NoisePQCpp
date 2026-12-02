@@ -40,17 +40,20 @@ public:
     BenchServer(asio::io_context& io_context,
                 const ModeConfig& config,
                 std::uint16_t port,
+                StaticKeys keys,
                 std::optional<std::size_t> max_connections = std::nullopt,
                 bool quiet = false)
         : acceptor_(io_context, tcp::endpoint(tcp::v4(), port))
         , config_(config)
         , protocol_(config.protocol_str)
         , prologue_(create_prologue(config.mode))
+        , server_static_(std::move(keys.local))
+        , remote_static_(std::move(keys.remote))
         , max_connections_(max_connections)
         , quiet_(quiet) {
 
-        // Generate server's static keypair
-        if (pattern_needs_static(config.mode)) {
+        // Generate server's static keypair if the pattern has one and no key file was given
+        if (server_static_.IsEmpty() && pattern_needs_static(config.mode)) {
             server_static_ = protocol_.dh.GenerateKeypair();
         }
 
@@ -65,14 +68,23 @@ public:
         }
     }
 
-    void run() {
+    // Serves connections until --count of them were accepted (forever without --count).
+    // Every accepted connection counts, whether its handshake succeeds or not, so a failed
+    // session cannot leave the server waiting for one more.
+    // Returns the number of failed sessions.
+    std::size_t run() {
         std::size_t connection_count = 0;
+        std::size_t failed_sessions = 0;
 
         while (!max_connections_ || connection_count < *max_connections_) {
+            tcp::socket socket(acceptor_.get_executor());
+            acceptor_.accept(socket);
+            connection_count++;
+
             try {
-                handle_client();
-                connection_count++;
+                handle_client(socket);
             } catch (const std::exception& e) {
+                failed_sessions++;
                 if (!quiet_) {
                     std::println("Session error: {}", e.what());
                 }
@@ -82,6 +94,10 @@ public:
         if (!quiet_) {
             std::println("Server finished after {} connections", connection_count);
         }
+        if (failed_sessions > 0) {
+            std::println(stderr, "{}/{} sessions failed", failed_sessions, connection_count);
+        }
+        return failed_sessions;
     }
 
     // Get the server's static public key (for IK and KK, where the initiator knows it in advance)
@@ -90,10 +106,7 @@ public:
     }
 
 private:
-    void handle_client() {
-        tcp::socket socket(acceptor_.get_executor());
-        acceptor_.accept(socket);
-
+    void handle_client(tcp::socket& socket) {
         if (!quiet_) {
             auto remote = socket.remote_endpoint();
             std::println("Client connected from {}:{}", remote.address().to_string(), remote.port());
@@ -111,11 +124,9 @@ private:
             .localStatic = server_static_
         };
 
-        // For KK patterns, we need the client's static key (sent out-of-band)
-        // In benchmark scenarios, the client sends it as the first message
+        // KK patterns: the client's static key is pre-known (--remote-static)
         if (responder_needs_remote_static(config_.mode)) {
-            auto client_static_data = recv_framed(socket);
-            hs_config.remoteStatic = PublicKey(client_static_data.begin(), client_static_data.end());
+            hs_config.remoteStatic = remote_static_;
         }
 
         HandshakeState hs(hs_config);
@@ -144,6 +155,7 @@ private:
     Protocol protocol_;
     std::vector<std::uint8_t> prologue_;
     KeyPair server_static_;
+    PublicKey remote_static_;
     std::optional<std::size_t> max_connections_;
     bool quiet_;
 };
@@ -160,15 +172,31 @@ void print_usage(const char* program) {
     std::println("                    PQ: pqnn, pqxx, pqik, pqkk");
     std::println("                    HFS: nnhfs, xxhfs, ikhfs, kkhfs");
     std::println("  --port <port>     Server port (default: {})", DEFAULT_PORT);
-    std::println("  --count <n>       Max connections before exit (default: unlimited)");
+    std::println("  --count <n>       Connections to accept before exit (default: unlimited)");
+    std::println("  --keygen <dir>    Write the key files of --mode into <dir> (server.key,");
+    std::println("                    server.pub, client.key, client.pub) and exit without");
+    std::println("                    listening. An existing file is not overwritten.");
+    std::println("  --static-key <file>");
+    std::println("                    The server's static key pair (server.key).");
+    std::println("                    Required in ik, kk, pqik, pqkk, ikhfs, kkhfs. Without it,");
+    std::println("                    xx, pqxx and xxhfs generate a fresh one.");
+    std::println("  --remote-static <file>");
+    std::println("                    The client's static public key (client.pub).");
+    std::println("                    Required in kk, pqkk, kkhfs.");
     std::println("  --quiet           Suppress output except errors");
     std::println("  --help            Show this help");
+    std::println("\nAn option the mode does not use is ignored with a warning.");
+    std::println("\nExit status: 0 if every session's handshake succeeded; 1 if one failed, or on");
+    std::println("a usage or key file error. Every accepted connection counts toward --count.");
 }
 
 int main(int argc, char* argv[]) {
     std::string mode;
     std::uint16_t port = DEFAULT_PORT;
     std::optional<std::size_t> max_connections;
+    std::string keygen_dir;
+    std::string static_key_file;
+    std::string remote_static_file;
     bool quiet = false;
 
     // Parse arguments
@@ -180,6 +208,13 @@ int main(int argc, char* argv[]) {
             port = static_cast<std::uint16_t>(std::stoi(argv[++i]));
         } else if (arg == "--count" && i + 1 < argc) {
             max_connections = static_cast<std::size_t>(std::stoi(argv[++i]));
+        } else if (arg == "--keygen" || arg == "--static-key" || arg == "--remote-static") {
+            if (i + 1 >= argc) {
+                std::println(stderr, "Error: {} needs a {}", arg, arg == "--keygen" ? "directory" : "file");
+                return 1;
+            }
+            (arg == "--keygen" ? keygen_dir
+             : arg == "--static-key" ? static_key_file : remote_static_file) = argv[++i];
         } else if (arg == "--quiet") {
             quiet = true;
         } else if (arg == "--help") {
@@ -196,9 +231,23 @@ int main(int argc, char* argv[]) {
 
     try {
         auto config = get_mode_config(mode);
+
+        if (!keygen_dir.empty()) {
+            generate_key_files(config, keygen_dir);
+            if (!quiet) {
+                std::println("Key files for mode {} written to {}", config.mode, keygen_dir);
+            }
+            return 0;
+        }
+
+        // Key files are read, and a missing required option is an error, before listening
+        auto keys = load_static_keys(config, false, static_key_file, remote_static_file);
+
         asio::io_context io_context;
-        BenchServer server(io_context, config, port, max_connections, quiet);
-        server.run();
+        BenchServer server(io_context, config, port, std::move(keys), max_connections, quiet);
+        if (server.run() > 0) {
+            return 1;
+        }
     } catch (const std::exception& e) {
         std::println(stderr, "Error: {}", e.what());
         return 1;

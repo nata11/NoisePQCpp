@@ -2,6 +2,105 @@
 
 All notable changes to NoisePQC++ will be documented in this file.
 
+## [1.2.0] - 2026-12-02
+
+NoisePQC++ 1.2.0 moves to Botan 3.14.1 with a checked, reproducible
+amalgamation, corrects the position of one token in two Hybrid Forward
+Secrecy patterns, makes debug logging follow the build configuration, and
+completes the network benchmarks. 1.2.0 has breaking changes, listed first.
+
+### Breaking changes
+- **KKhfs and IKhfs have a new first message.** The `hfs` modifier now places
+  `e1` directly after the first DH that follows `e`, as the Noise HFS
+  extension describes; before, it followed the last DH of the message. KKhfs
+  is `-> e, es, e1, ss` (was `-> e, es, ss, e1`) and IKhfs is
+  `-> e, es, e1, s, ss` (was `-> e, es, s, ss, e1`). These two handshakes do
+  not interoperate with 1.1.0 and earlier. The other 33 HFS patterns are
+  unchanged. (The extension's own example row for KKhfs differs from its
+  rule; NoisePQC++ follows the rule.)
+- **`NOISE_DEBUG_BUILD` defaults to `AUTO`.** A Debug configuration builds the
+  debug modules with logging; every other configuration builds the
+  production modules. The default was `ON` for every configuration, so a
+  Release build that relied on it no longer logs: pass
+  `-DNOISE_DEBUG_BUILD=ON`. A build tree configured before 1.2.0 keeps its
+  cached value; use a fresh tree or pass `-DNOISE_DEBUG_BUILD=AUTO`
+- **GCC on Linux aarch64 is a configure error.** The bundled Botan sources
+  for that platform are generated for Clang; earlier versions built them
+  with GCC without saying so. Use Clang 21 there
+- **CMake 4.4 is required.** CMake 4.4 changed the value that enables
+  `import std`, so CMake 4.3 can no longer configure the project. Tested with
+  CMake 4.4.5 and with the 4.4.2 that CLion bundles
+- The `Protocol` constructors that take a `HandshakePattern` throw
+  `ProtocolNotSupportedError` for a pattern that `HandshakePattern::IsValid`
+  rejects. `ApplyHFSModifier` throws `NoiseError` for a base pattern that
+  already has `e1`/`ekem1` or lacks `e` or `ee` (a one-way or PQ pattern).
+  `IsValid` rejects a pattern that has `e1` without `ekem1`
+- Network benchmarks: `bench_server --count` counts every accepted
+  connection, and the kk modes no longer send the client's static key on the
+  connection (see Fixed)
+
+### Added
+- A manifest for the bundled Botan sources (`third_party/botan/MANIFEST`) and
+  a configure-time integrity check of the selected platform's two files
+  against it. `-DNOISEPQC_BOTAN_SKIP_INTEGRITY=ON` skips it. The configure
+  output names the Botan version, the manifest and whether git sees the
+  sources as modified
+- `third_party/botan/RegenerateBotan.cmake`, a maintainer tool that
+  regenerates and verifies all five platform amalgamations from the pinned
+  Botan release on one machine. It is not needed to build NoisePQC++
+- `.gitattributes`, so that line-ending conversion cannot change the bundled
+  Botan sources
+- `NOISE_DEBUG_BUILD=AUTO`; `ON` and `OFF` still apply to every configuration
+- Network benchmarks: the `ik`, `kk`, `pqik`, `pqkk`, `ikhfs` and `kkhfs`
+  modes; `bench_server --keygen <dir>`, and `--static-key` and
+  `--remote-static` on the three tools
+- `scripts/run_benchmarks.sh` records the source tree hash (`Tree:`) in
+  `system_info.txt`, and runs all twelve network modes
+- Docker: the `:1.2.0` tags of `ghcr.io/nata11/noisepqcpp-clang21-ubuntu26`
+  and `ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26` name images rebuilt with
+  CMake 4.4.5; see `docs/DockerGuide.md`
+
+### Changed
+- Botan 3.13.0 to 3.14.1. The bundled module set now includes Botan's AVX2
+  ML-KEM implementation on x86_64, its Keccak engines, and the module that
+  lets Botan detect CPU features on Linux arm64. Executables are 4 % to 8 %
+  larger on macOS and Linux
+- The `NOISE_DEBUG_BUILD` compile definition is set on the `noisepqc` target
+  and the code that links it, no longer on third-party code
+- The Windows presets no longer force `NOISE_DEBUG_BUILD=OFF`:
+  `windows-debug` builds the debug modules
+- `scripts/run_benchmarks.sh` stops with the mode's name when a network or
+  stress run fails; it used to continue
+- The third-party libraries (Botan, Catch2, asio, Google Benchmark) are built
+  without `import std`; none of them uses it, and under CMake 4.4 Google
+  Benchmark's C++17 targets would stop the build
+
+### Fixed
+- **Linux arm64: Botan detects the CPU's features at run time.** In 1.0.0 and
+  1.1.0 it detected none there, so ChaCha20, AES-GCM and SHA-2 ran Botan's
+  portable code on a Raspberry Pi 5, AWS Graviton and other aarch64 Linux
+  hosts (the 1.1.0 "Known issues" entry). `BOTAN_CLEAR_CPUID` in the
+  environment turns features off for testing
+- The six ik/kk network benchmark modes complete; their static keys are
+  pre-known, from key files. In 1.1.0 they could not complete, and the kk
+  client sent its key inside the timed region and counted it in `bytes_sent`
+- `bench_client` and `bench_stress` exit 1 when fewer handshakes succeed than
+  requested, and `bench_server` exits 1 after a failed session; all three
+  used to exit 0
+- The write-size estimate counts the AEAD tag of an encrypted `ekem1`
+
+### Testing
+- 390 test cases in 13 executables (374 in 1.1.0). New: the token sequences
+  of all 35 HFS patterns, their 35 base patterns and the 13 PQ patterns,
+  checked against the Noise specification, the Noise HFS extension and the
+  PQNoise paper; pre-messages, the PSK modifier, the pattern registry;
+  patterns and protocol names that must be rejected
+- `test_vectors` asserts and prints how many Cacophony vectors it runs: 944
+  vectors from both sides, 11,328 messages
+- Tested on macOS arm64 (Clang 21), Linux x86_64 (Clang 21, GCC 15), Linux
+  arm64 (Clang 21, a VM and a Raspberry Pi 5) and Windows x64 (MSVC 19.44),
+  in Debug and Release, and inside the three published images
+
 ## [1.1.0] - 2026-11-13
 
 NoisePQC++ 1.1.0 follows a complete review of the library code in

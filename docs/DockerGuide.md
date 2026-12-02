@@ -4,46 +4,49 @@ Pre-configured Docker images provide everything needed to build, test, and bench
 
 Two generations of images are published on GitHub Container Registry (GHCR):
 
-- **Current (1.1.0)**: Ubuntu 26.04 with Clang 21 or GCC 15.2, and CMake 4.3.5. These are built from `docker/clang21-ubuntu26/` and `docker/gcc15-ubuntu26/` and match the toolchain files in `cmake/`. Use these unless you are reproducing the 0.9.0 paper results. The 1.0.0 images stay published and are pulled by digest; see [Published Digests for Version 1.0.0](#published-digests-for-version-100).
+- **Current (1.2.0)**: Ubuntu 26.04 with Clang 21 or GCC 15.2, and CMake 4.4.5. These are built from `docker/clang21-ubuntu26/` and `docker/gcc15-ubuntu26/` and match the toolchain files in `cmake/`. Use these unless you are reproducing the 0.9.0 paper results. The images were rebuilt for 1.2.0, because 1.2.0 requires CMake 4.4; see [Published Digests for Version 1.2.0](#published-digests-for-version-120). The `:1.1.0` tags stay published, and the 1.0.0 images are pulled by digest; see [Published Digests for Version 1.1.0](#published-digests-for-version-110) and [Published Digests for Version 1.0.0](#published-digests-for-version-100).
 - **Archived (0.9.0, paper artifact)**: Debian Trixie with Clang 18 or GCC 15.2, and CMake 4.0.4. These are pinned to the `v0.9.0` release and its paper artifact, and are kept unchanged so published digests stay reproducible. See [Archived Images (0.9.0 — Paper Artifact)](#archived-images-090--paper-artifact).
 
-## Current Images (1.1.0)
+## Current Images (1.2.0)
 
 | Image | Architectures | Base | Compiler | CMake | Ninja |
 |-------|---------------|------|----------|-------|-------|
-| `ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.1.0` | amd64, arm64 | Ubuntu 26.04 | Clang 21.1.8 | 4.3.5 | 1.13.2 |
-| `ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.1.0` | amd64 only | Ubuntu 26.04 | GCC 15.2.0 | 4.3.5 | 1.13.2 |
+| `ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.2.0` | amd64, arm64 | Ubuntu 26.04 | Clang 21.1.8 | 4.4.5 | 1.13.2 |
+| `ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.2.0` | amd64 only | Ubuntu 26.04 | GCC 15.2.0 | 4.4.5 | 1.13.2 |
 
 **There is no arm64 GCC image.** `noisepqcpp-gcc15-ubuntu26` is published for amd64 only. On arm64 hosts (Apple Silicon, Raspberry Pi 5, ARM servers), use the Clang 21 image.
 
-Both images also include Git, Python 3 with analysis libraries (pandas, numpy, matplotlib, seaborn, scipy, JupyterLab), gdb, valgrind, and jq. Clang 21 and GCC 15.2 come from Ubuntu 26.04's own packages. CMake 4.3.5 is the pinned Kitware release.
+Both images also include Git, Python 3 with analysis libraries (pandas, numpy, matplotlib, seaborn, scipy, JupyterLab), gdb, valgrind, and jq. Clang 21 and GCC 15.2 come from Ubuntu 26.04's own packages. CMake 4.4.5 is the pinned Kitware release.
 
-The Clang 21 `:1.1.0` tag is a multi-arch manifest, so Docker automatically selects the right architecture for your host. Architecture-specific tags are also published:
+The Clang 21 `:1.2.0` tag is a multi-arch manifest, so Docker automatically selects the right architecture for your host. Architecture-specific tags are also published:
 
-- `ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.1.0-amd64`
-- `ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.1.0-arm64`
-- `ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.1.0-amd64`
+- `ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.2.0-amd64`
+- `ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.2.0-arm64`
+- `ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.2.0-amd64`
 
 Pull the image for your compiler of choice:
 
 ```bash
 # Clang 21
-docker pull ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.1.0
+docker pull ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.2.0
 
-# GCC 15 (amd64 only)
-docker pull ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.1.0
+# GCC 15 (amd64 only; on an arm64 host add --platform linux/amd64)
+docker pull ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.2.0
 ```
 
-**Apple Silicon Macs**: The Clang 21 image runs natively as `linux/arm64`. The GCC 15 image is amd64-only, so it always runs under emulation. Force the platform explicitly:
+**Apple Silicon Macs**: The Clang 21 image runs natively as `linux/arm64`. The GCC 15 image is amd64-only, so it always runs under emulation. Give the platform explicitly, for `docker pull` as well as for `docker run`; without it Docker answers `no matching manifest for linux/arm64/v8`:
 
 ```bash
+docker pull --platform linux/amd64 \
+  ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.2.0
+
 docker run --rm -it --platform linux/amd64 \
-  ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.1.0
+  ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.2.0
 ```
 
 Emulated builds will be slower than native arm64. If GNU `tar` inside an amd64 Ubuntu 26.04 container fails with `Cannot open: Function not implemented`, Docker Desktop is emulating amd64 with Rosetta. In that case, turn off **Use Rosetta for x86_64/amd64 emulation on Apple Silicon** in Docker Desktop's settings so it falls back to QEMU.
 
-**Minimum CPU.** The 1.1.0 toolchain files set an ISA baseline, so the default builds need an x86-64-v3 (AVX2-class) CPU on amd64 and a Cortex-A76-class CPU on arm64, inside or outside a container. For an older CPU, override the baseline at configure time with `-DNOISE_BOTAN_ARCH_FLAGS=<flags>`; see [ISA baseline, optimization and linking](BuildGuide.md#isa-baseline-optimization-and-linking) in the Build Guide. Docker Desktop's QEMU emulation on Apple Silicon runs these builds: in the GCC 15 image with Rosetta off, `ld.so` reports x86-64-v3 as supported, and a Release build of the whole project passed all 373 tests. Limit the parallelism there (`cmake --build build -j 4`): 15 parallel `-O3` LTO compiles ran out of memory in an 8 GB Docker VM.
+**Minimum CPU.** Since 1.1.0 the toolchain files set an ISA baseline, so the default builds need an x86-64-v3 (AVX2-class) CPU on amd64 and a Cortex-A76-class CPU on arm64, inside or outside a container. For an older CPU, override the baseline at configure time with `-DNOISE_BOTAN_ARCH_FLAGS=<flags>`; see [ISA baseline, optimization and linking](BuildGuide.md#isa-baseline-optimization-and-linking) in the Build Guide. Docker Desktop's QEMU emulation on Apple Silicon runs these builds: in the GCC 15 image with Rosetta off, `ld.so` reports x86-64-v3 as supported, and a Release build of the whole project passed all 390 tests of 1.2.0. Limit the parallelism there (`cmake --build build -j 4`): with 1.1.0, 15 parallel `-O3` LTO compiles ran out of memory in an 8 GB Docker VM.
 
 ### Getting the Source and Building
 
@@ -54,7 +57,7 @@ The images contain no NoisePQC++ source. There are two ways to get it into the c
 Start the container and clone the repository:
 
 ```bash
-docker run --rm -it ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.1.0
+docker run --rm -it ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.2.0
 ```
 
 Inside the container:
@@ -72,7 +75,7 @@ Clone the repository on your host machine, then mount it into the container:
 git clone https://github.com/nata11/NoisePQCpp.git
 
 docker run --rm -it -v "$(pwd)/NoisePQCpp":/workspace/NoisePQCpp \
-  ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.1.0
+  ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.2.0
 ```
 
 Inside the container:
@@ -80,6 +83,22 @@ Inside the container:
 ```bash
 cd NoisePQCpp
 ```
+
+**Linux hosts (including WSL 2).** The mounted clone belongs to your user and the container runs as `root`. Git inside the container then refuses the repository (`fatal: detected dubious ownership`), the configure step reports `git state unknown` for the Botan sources, and the `build/` directory it creates on the host is owned by `root`. The build and the tests are not affected. To avoid all three, start the container as your own user:
+
+```bash
+docker run --rm -it --user "$(id -u):$(id -g)" \
+  -v "$(pwd)/NoisePQCpp":/workspace/NoisePQCpp \
+  ghcr.io/nata11/noisepqcpp-clang21-ubuntu26:1.2.0
+```
+
+To keep `root` and only satisfy Git, run this inside the container instead:
+
+```bash
+git config --global --add safe.directory /workspace/NoisePQCpp
+```
+
+Docker Desktop on macOS needs neither.
 
 #### Building with Clang 21
 
@@ -101,7 +120,7 @@ Use the GCC 15 image instead (amd64 only):
 
 ```bash
 docker run --rm -it --platform linux/amd64 \
-  ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.1.0
+  ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26:1.2.0
 ```
 
 Then configure with the GCC toolchain file:
@@ -116,6 +135,53 @@ cmake -B build -S . -G Ninja \
 cmake --build build -j$(nproc)
 
 ctest --test-dir build --output-on-failure
+```
+
+### Published Digests for Version 1.2.0
+
+The `:1.2.0` images were rebuilt for 1.2.0 with CMake 4.4.5, which 1.2.0 requires; Clang, GCC and Ninja are the same versions as in the 1.1.0 images. The `org.opencontainers.image.version` label inside them reads `1.2.0`. NoisePQC++ 1.2.0 was built and tested inside these images (390 tests, in Debug and Release).
+
+For strict reproducibility, pull the images by their **immutable SHA256 digest** instead of by tag. These digests were read from the live registry with `docker buildx imagetools inspect` after the push. Every tag is an OCI image index: the `:1.2.0` tags hold the platform images, and each architecture-specific tag holds its one platform image, so the tag's digest and the platform image's digest are listed together. Each index also holds, for every image, a small attestation manifest that records how the image was built; its platform is `unknown/unknown`, so no machine ever pulls it, and these entries are not listed.
+
+**Clang 21 image** (`ghcr.io/nata11/noisepqcpp-clang21-ubuntu26`):
+
+| Reference | SHA256 Digest |
+|-----------|---------------|
+| Multi-arch manifest (`:1.2.0`) | `sha256:3d47b2b5350830019e8bb608d357a097db7b86d85bc8c296542e56f67c780817` |
+| `:1.2.0-amd64` tag (index) | `sha256:7f9ea8e99a0256126f5b7e613ef3ad8616a44965e66a80ad57f8ba49955143cb` |
+| `linux/amd64` | `sha256:e1637fc8f86812e40c6b3cfe11f806452ee5f928cdd6097cb4b03bc4856f8a39` |
+| `:1.2.0-arm64` tag (index) | `sha256:9ab1600169b3ccfc86f84dc25ec1b495fb7eb8f54a55653b49e13e33ae9350f7` |
+| `linux/arm64` | `sha256:787d7f791282634bc2e0f5b96fb754c10bc9d75104f0d942d121bf7cdbde7b4c` |
+
+**GCC 15 image** (`ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26`, amd64 only):
+
+| Reference | SHA256 Digest |
+|-----------|---------------|
+| Manifest list (`:1.2.0`, the same index as the `:1.2.0-amd64` tag) | `sha256:be9a904cfce3eecb81da747d18bbccfa0db0d3b1fd9966ac40a5289c72bc1eda` |
+| `linux/amd64` | `sha256:997d380bf2a42a92ed52cd73662abda60245b8ed0852a59f45da1d34421802dc` |
+
+#### Pulling 1.2.0 Images by Digest
+
+Pull the manifest list and let Docker select your architecture:
+
+```bash
+docker pull ghcr.io/nata11/noisepqcpp-clang21-ubuntu26@sha256:3d47b2b5350830019e8bb608d357a097db7b86d85bc8c296542e56f67c780817
+docker pull ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26@sha256:be9a904cfce3eecb81da747d18bbccfa0db0d3b1fd9966ac40a5289c72bc1eda
+```
+
+The GCC 15 image has only a `linux/amd64` variant. On an arm64 host add `--platform linux/amd64` to its pull; this also holds for the GCC pulls in the 1.1.0 and 1.0.0 subsections below.
+
+Or pin to a specific architecture with the per-platform digest:
+
+```bash
+# Clang 21, linux/amd64
+docker pull ghcr.io/nata11/noisepqcpp-clang21-ubuntu26@sha256:e1637fc8f86812e40c6b3cfe11f806452ee5f928cdd6097cb4b03bc4856f8a39
+
+# Clang 21, linux/arm64
+docker pull ghcr.io/nata11/noisepqcpp-clang21-ubuntu26@sha256:787d7f791282634bc2e0f5b96fb754c10bc9d75104f0d942d121bf7cdbde7b4c
+
+# GCC 15, linux/amd64
+docker pull ghcr.io/nata11/noisepqcpp-gcc15-ubuntu26@sha256:997d380bf2a42a92ed52cd73662abda60245b8ed0852a59f45da1d34421802dc
 ```
 
 ### Published Digests for Version 1.1.0
@@ -227,7 +293,7 @@ mkdir -p out/benchmark-results
   | tee out/benchmark-results/handshake_results.txt
 ```
 
-**Note**: Use `NOISE_DEBUG_BUILD=OFF` (as shown in the build commands above) for accurate benchmark results. Debug logging adds overhead that skews measurements.
+**Note**: A Release build has no debug logging by default in 1.2.0. The build commands above still pass `-DNOISE_DEBUG_BUILD=OFF`, which makes this explicit; never benchmark a build configured with `-DNOISE_DEBUG_BUILD=ON`. Debug logging adds overhead that skews measurements.
 
 ## Archived Images (0.9.0 — Paper Artifact)
 

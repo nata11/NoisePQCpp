@@ -530,6 +530,7 @@ export namespace Noise
                     // HFS: KEM ciphertext
                     if (m_cfg.protocol.kem.has_value()) {
                         size += m_cfg.protocol.kem->CiphertextSize();
+                        if (hasKey) size += overhead;
                     }
                     break;
                 default:

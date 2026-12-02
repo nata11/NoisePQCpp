@@ -42,6 +42,8 @@ struct StressConfig {
     std::size_t num_clients;
     std::size_t iterations_per_client;
     std::chrono::milliseconds ramp_up_delay{10};
+    std::string static_key_file;
+    std::string remote_static_file;
 };
 
 // ============================================================================
@@ -65,15 +67,17 @@ void client_worker(
     const std::string& host,
     std::uint16_t port,
     std::size_t iterations,
+    const StaticKeys& keys,
     std::vector<HandshakeTiming>& results,
     std::mutex& results_mutex,
     std::atomic<std::size_t>& completed_count) {
 
     Protocol protocol(config.protocol_str);
     auto prologue = create_prologue(config.mode);
-    KeyPair client_static;
+    // Every worker uses the one loaded key pair; without a key file each generates its own
+    KeyPair client_static = keys.local;
 
-    if (pattern_needs_static(config.mode)) {
+    if (client_static.IsEmpty() && pattern_needs_static(config.mode)) {
         client_static = protocol.dh.GenerateKeypair();
     }
 
@@ -95,18 +99,17 @@ void client_worker(
             // Handshake
             auto handshake_start = std::chrono::high_resolution_clock::now();
 
-            // For KK patterns, send our static key out-of-band first
-            if (responder_needs_remote_static(config.mode)) {
-                send_framed(socket, client_static.public_key);
-                timing.bytes_sent += client_static.public_key.size() + 4;
-            }
-
             HandshakeConfig hs_config{
                 .protocol = protocol,
                 .isInitiator = true,
                 .prologue = prologue,
                 .localStatic = client_static
             };
+
+            // IK/KK patterns: the server's static key is pre-known (--remote-static)
+            if (initiator_needs_remote_static(config.mode)) {
+                hs_config.remoteStatic = keys.remote;
+            }
 
             HandshakeState hs(hs_config);
 
@@ -145,6 +148,10 @@ void client_worker(
 StressResults run_stress_test(const StressConfig& stress_config, bool quiet) {
     auto config = get_mode_config(stress_config.mode);
 
+    // Key files are read, and a missing required option is an error, before any connection
+    const auto keys = load_static_keys(config, true, stress_config.static_key_file,
+                                       stress_config.remote_static_file);
+
     std::vector<HandshakeTiming> all_results;
     std::mutex results_mutex;
     std::atomic<std::size_t> completed_count{0};
@@ -170,6 +177,7 @@ StressResults run_stress_test(const StressConfig& stress_config, bool quiet) {
             stress_config.host,
             stress_config.port,
             stress_config.iterations_per_client,
+            std::cref(keys),
             std::ref(all_results),
             std::ref(results_mutex),
             std::ref(completed_count)
@@ -223,8 +231,20 @@ void print_usage(const char* program) {
     std::println("  --iterations <n>    Iterations per client (default: 10)");
     std::println("  --ramp-up <ms>      Delay between thread spawns (default: 10)");
     std::println("  --output <file>     CSV output file");
+    std::println("  --static-key <file>");
+    std::println("                      The clients' static key pair (client.key); every");
+    std::println("                      client uses it. Required in kk, pqkk, kkhfs. Without");
+    std::println("                      it, the other modes with a static key generate a");
+    std::println("                      fresh one per client.");
+    std::println("  --remote-static <file>");
+    std::println("                      The server's static public key (server.pub).");
+    std::println("                      Required in ik, kk, pqik, pqkk, ikhfs, kkhfs.");
     std::println("  --quiet             Suppress progress output");
     std::println("  --help              Show this help");
+    std::println("\nKey files are made beforehand with: bench_server --mode <mode> --keygen <dir>");
+    std::println("An option the mode does not use is ignored with a warning.");
+    std::println("\nExit status: 0 if every handshake succeeded; 1 if fewer succeeded than");
+    std::println("clients x iterations, or on a usage or key file error.");
 }
 
 int main(int argc, char* argv[]) {
@@ -255,6 +275,13 @@ int main(int argc, char* argv[]) {
             stress_config.ramp_up_delay = std::chrono::milliseconds(std::stoi(argv[++i]));
         } else if (arg == "--output" && i + 1 < argc) {
             output_file = argv[++i];
+        } else if (arg == "--static-key" || arg == "--remote-static") {
+            if (i + 1 >= argc) {
+                std::println(stderr, "Error: {} needs a file", arg);
+                return 1;
+            }
+            (arg == "--static-key" ? stress_config.static_key_file
+                                   : stress_config.remote_static_file) = argv[++i];
         } else if (arg == "--quiet") {
             quiet = true;
         } else if (arg == "--help") {
@@ -308,6 +335,12 @@ int main(int argc, char* argv[]) {
             if (!quiet) {
                 std::println("\nResults appended to: {}", output_file);
             }
+        }
+
+        const std::size_t requested = stress_config.num_clients * stress_config.iterations_per_client;
+        if (results.stats.count < requested) {
+            std::println(stderr, "{}/{} handshakes succeeded", results.stats.count, requested);
+            return 1;
         }
 
     } catch (const std::exception& e) {

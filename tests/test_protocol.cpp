@@ -543,6 +543,72 @@ TEST_CASE("Algorithm enum constructors agree with the name constructors", "[prot
     }
 }
 
+// ============================================================================
+// Pattern validity in the component constructors
+// ============================================================================
+
+TEST_CASE("Protocol - Component constructors reject a pattern that IsValid rejects", "[protocol][error][constructor][validity]") {
+    const HandshakePattern& NNhfs = GetPatternRegistry().at("NNhfs");
+
+    SECTION("a party sends e twice: NN with message 1 set to e, e") {
+        HandshakePattern pattern = NN;
+        pattern.messages[0].tokens = {Token_e, Token_e};
+        REQUIRE_FALSE(HandshakePattern::IsValid(pattern).has_value());
+        REQUIRE_THROWS_AS(Protocol(pattern, X25519, ChaChaPoly, SHA256), ProtocolNotSupportedError);
+    }
+    SECTION("a party sends e1 twice: NNhfs with a second e1") {
+        HandshakePattern pattern = NNhfs;
+        pattern.messages[0].tokens.push_back(Token_e1);
+        REQUIRE_FALSE(HandshakePattern::IsValid(pattern).has_value());
+        REQUIRE_THROWS_AS(Protocol(pattern, X25519, M768, ChaChaPoly, SHA256), ProtocolNotSupportedError);
+    }
+    SECTION("e1 without ekem1: NNhfs without its ekem1") {
+        HandshakePattern pattern = NNhfs;
+        std::erase(pattern.messages[1].tokens, Token_ekem1);
+        REQUIRE_FALSE(HandshakePattern::IsValid(pattern).has_value());
+        REQUIRE_THROWS_AS(Protocol(pattern, X25519, M768, ChaChaPoly, SHA256), ProtocolNotSupportedError);
+    }
+    SECTION("the unchanged patterns are accepted") {
+        REQUIRE_NOTHROW(Protocol(NN, X25519, ChaChaPoly, SHA256));
+        REQUIRE_NOTHROW(Protocol(NNhfs, X25519, M768, ChaChaPoly, SHA256));
+    }
+}
+
+TEST_CASE("Protocol - Component constructors accept every registered pattern", "[protocol][constructor][registry]") {
+    // The matching component constructor, with algorithms that fit the pattern (a DH for the
+    // classical patterns, a KEM for the pq patterns, a DH and a KEM for the hfs patterns),
+    // builds the same protocol as the name constructor
+    std::size_t classical = 0;
+    std::size_t pq = 0;
+    std::size_t hfs = 0;
+    for (const auto& [name, pattern] : GetPatternRegistry()) {
+        INFO("pattern " << name);
+        if (name.ends_with("hfs")) {
+            const std::string full = "Noise_" + name + "_25519+M768_ChaChaPoly_SHA256";
+            const Protocol fromName{full};
+            const Protocol fromParts{pattern, X25519, M768, ChaChaPoly, SHA256};
+            CHECK(fromParts.String() == full);
+            CHECK(fromParts.String() == fromName.String());
+            CHECK(fromParts.IsHFS());
+            ++hfs;
+        }
+        else {
+            const bool isPQ = name.starts_with("pq");
+            const std::string_view algo = isPQ ? M768 : X25519;
+            const std::string full = "Noise_" + name + "_" + std::string{algo} + "_ChaChaPoly_SHA256";
+            const Protocol fromName{full};
+            const Protocol fromParts{pattern, algo, ChaChaPoly, SHA256};
+            CHECK(fromParts.String() == full);
+            CHECK(fromParts.String() == fromName.String());
+            CHECK_FALSE(fromParts.IsHFS());
+            ++(isPQ ? pq : classical);
+        }
+    }
+    CHECK(classical == 59);
+    CHECK(pq == 13);
+    CHECK(hfs == 35);
+}
+
 // Main function for Catch2
 int main(int argc, char* argv[]) {
     // Disable all logging during tests for clean output

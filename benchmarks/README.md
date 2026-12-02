@@ -54,8 +54,8 @@ Network benchmark responder that bench_client and bench_stress connect to:
 # Terminal 1: start the server (here for the XX pattern)
 ./build/bin/Release/benchmarks/network/bench_server --mode xx
 
-# Options: --port <p> (default 12346), --count <n> (exit after n successful
-# handshakes; by default it runs until stopped), --quiet
+# Options: --port <p> (default 12346), --count <n> (exit after n accepted
+# connections; by default it runs until stopped), --quiet
 ```
 
 #### bench_client.cpp
@@ -93,12 +93,63 @@ Stress testing tool for concurrent handshakes:
 ```
 
 **Modes.** The three programs take the same `--mode` values, and a server
-and its clients must use the same one. Six modes are supported: `nn`, `xx`,
-`pqnn`, `pqxx`, `nnhfs` and `xxhfs`. `--help` also lists `ik`, `kk`, `pqik`,
-`pqkk`, `ikhfs` and `kkhfs`, which aren't supported yet: their initiator needs
-the responder's static key before the handshake, and the programs don't send
-it, so every handshake fails (`Success: 0/n`). Each option takes its value as a
-separate argument (`--clients 50`, not `--clients=50`).
+and its clients must use the same one. Twelve modes are supported: `nn`, `xx`, `ik`, `kk`, `pqnn`, `pqxx`, `pqik`, `pqkk`, `nnhfs`, `xxhfs`, `ikhfs`, `kkhfs`.
+Each option takes its value as a separate argument (`--clients 50`, not
+`--clients=50`).
+
+#### Key files for the ik and kk modes
+
+In the six ik and kk modes (`ik`, `kk`, `pqik`, `pqkk`, `ikhfs`, `kkhfs`) the
+initiator knows the responder's static key before the handshake, and in the
+three kk modes the responder knows the initiator's too. The programs read these
+keys from files that are made beforehand, so no key is exchanged on the
+connection and none is exchanged while a handshake is timed.
+
+`bench_server --mode <mode> --keygen <dir>` writes four files into `<dir>` and
+exits without listening: `server.key`, `server.pub`, `client.key` and
+`client.pub`. It never overwrites an existing file. The keys are of the mode's
+first algorithm: X25519, or ML-KEM-768 for `pqik` and `pqkk`. A key file belongs
+to one mode. The files are for benchmarks only.
+
+```bash
+# ik: the client knows the server's static public key
+./build/bin/Release/benchmarks/network/bench_server --mode ik --keygen keys-ik
+./build/bin/Release/benchmarks/network/bench_server --mode ik --count 100 \
+  --static-key keys-ik/server.key
+./build/bin/Release/benchmarks/network/bench_client --mode ik --iterations 100 \
+  --remote-static keys-ik/server.pub
+
+# kk: each side has its own key pair and the other side's public key
+./build/bin/Release/benchmarks/network/bench_server --mode kk --keygen keys-kk
+./build/bin/Release/benchmarks/network/bench_server --mode kk --count 100 \
+  --static-key keys-kk/server.key --remote-static keys-kk/client.pub
+./build/bin/Release/benchmarks/network/bench_client --mode kk --iterations 100 \
+  --static-key keys-kk/client.key --remote-static keys-kk/server.pub
+```
+
+Run each server in one terminal and its client in another. For two machines,
+make the directory on one and copy `server.pub` (and for a kk mode `client.key`)
+to the client's machine.
+
+| Option | Server | Client and stress tool |
+|--------|--------|------------------------|
+| `--keygen <dir>` | writes the four key files of `--mode` and exits | not available |
+| `--static-key <file>` | its key pair (`server.key`): required in the six ik and kk modes; optional in `xx`, `pqxx` and `xxhfs`, which otherwise generate a fresh one | its key pair (`client.key`): required in `kk`, `pqkk` and `kkhfs`; optional in the other modes with a client static key, which otherwise generate a fresh one |
+| `--remote-static <file>` | the client's public key (`client.pub`): required in `kk`, `pqkk` and `kkhfs` | the server's public key (`server.pub`): required in the six ik and kk modes |
+
+A missing required option is an error. An option the mode does not use is
+ignored with a warning.
+
+**Key file format.** Plain text. The first line is a comment that names the
+mode and the algorithm. A `.pub` file then has the public key as one line of
+lowercase hex; a `.key` file has a `private:` line and a `public:` line. On
+macOS and Linux a `.key` file is created with mode 0600 (its owner only).
+
+**Exit codes.** `bench_client` and `bench_stress` exit with 1 when fewer
+handshakes succeeded than were requested, and print the count. `bench_server`
+counts every accepted connection toward `--count`, so it always ends when
+`--count` is given, and it exits with 1 if a session failed. All three also
+exit with 1 on a usage or key file error.
 
 ### Example Benchmark
 
@@ -111,7 +162,7 @@ Primitive benchmarks: SHA-256 hashing (64 B to 8 KiB), X25519 key generation and
 ### Prerequisites
 
 - **C++23 Compiler**: Clang 21, GCC 15.2+, or MSVC 19.44+
-- **CMake** 4.3+
+- **CMake** 4.4+
 - **Ninja** build system
 - **Google Benchmark** v1.10.0 (automatically downloaded via FetchContent)
 - **asio** 1.39.0 for the network benchmarks (automatically downloaded via FetchContent)
@@ -293,6 +344,7 @@ cd build/bin/Release/benchmarks/network
 - Check that port 12346 (the network benchmarks' default) is not in use: `lsof -i :12346`
 - Verify firewall settings allow local connections
 - Check that both server and client use the same `--mode`
+- In an ik or kk mode, check that both sides read key files from the same `--keygen` directory
 
 ### Issue: Benchmarks take too long
 
@@ -320,6 +372,6 @@ cd build/bin/Release/benchmarks/network
 
 ---
 
-**Version**: NoisePQC++ v1.1.0
-**Last Updated**: 2026-11-13
+**Version**: NoisePQC++ v1.2.0
+**Last Updated**: 2026-12-02
 **Google Benchmark**: v1.10.0 (auto-downloaded)

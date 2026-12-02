@@ -1,7 +1,7 @@
 # Architecture
 
-**Version**: 1.1.0
-**Last Updated**: 2026-11-13
+**Version**: 1.2.0
+**Last Updated**: 2026-12-02
 
 This document describes the architecture and design of the NoisePQC++ library.
 
@@ -49,7 +49,7 @@ At a high level, the implementation separates cryptographic primitives (DH/KEM, 
 ├─────────────────────────────────────────────────────────────────┤
 │                  External Cryptographic Library                  │
 │  ┌───────────────────────────────────────────────────────────┐  │
-│  │                    Botan 3.13.0                            │  │
+│  │                    Botan 3.14.1                            │  │
 │  └───────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -67,7 +67,7 @@ Layer 0 provides shared utilities and error handling. The `Common` module define
 - Platform-independent type definitions
 - Constants for key sizes, nonce limits, etc.
 - Algorithm enumerations (CipherAlgo, HashAlgo, KeyAlgo)
-- Logging control functions (no-ops when `NOISE_DEBUG_BUILD` is OFF)
+- Logging control functions (no-ops in production builds: a non-Debug configuration by default, or `NOISE_DEBUG_BUILD=OFF`)
 
 **Key Types and Constants**:
 - `SYMMETRIC_KEY_SIZE` (32 bytes)
@@ -76,7 +76,7 @@ Layer 0 provides shared utilities and error handling. The `Common` module define
 - Enum classes: `CipherAlgo`, `HashAlgo`, `KeyAlgo`
 - Type aliases `PublicKey`, `PrivateKey` and the `KeyPair` struct (in `Dh.cppm`)
 
-**Logging Control** (no-ops when `NOISE_DEBUG_BUILD` is OFF):
+**Logging Control** (no-ops in production builds: a non-Debug configuration by default, or `NOISE_DEBUG_BUILD=OFF`):
 - `EnableAllLogging()` / `DisableAllLogging()`
 - `SetHandshakeLogging(bool)`
 - `SetSymmetricLogging(bool)`
@@ -167,7 +167,7 @@ Unifies classical Diffie-Hellman and post-quantum KEM operations behind one inte
 
 Represents handshake patterns as token sequences grouped by message. NoisePQC++ includes all standard classical Noise patterns, the published PQNoise patterns, and labeled HFS variants. Pattern definitions also encode hybrid behavior by combining classical and PQ tokens in a single declarative structure. The module validates token ordering and other pattern constraints before execution.
 
-**NoisePQC++ v1.1.0 implements all Noise patterns including PQ and HFS**:
+**NoisePQC++ v1.2.0 implements all Noise patterns including PQ and HFS**:
 
 **Classical Patterns (59 Total: 3 one-way + 12 interactive + 23 deferred + 21 PSK)**:
 
@@ -275,7 +275,7 @@ Layer 3 contains the protocol configuration and token processing logic that driv
 
 #### Protocol (`Protocol.cppm`)
 
-Combines a pattern with concrete algorithm choices to form a full protocol configuration. Examples include `Noise_XX_25519_ChaChaPoly_SHA256`, `Noise_pqXX_M768_ChaChaPoly_SHA256`, and `Noise_XXhfs_25519+M768_ChaChaPoly_SHA256`. The `Protocol` class can be built from components or parsed from a string. Every field is allowlisted at construction: the pattern must be in the registry (HFS names are looked up in full, so only the 35 registered `hfs` patterns parse), and the algorithm names must be exactly the Noise set (`25519`, `448`, `M512`, `M768`, `M1024`; `ChaChaPoly`, `AESGCM`; `SHA256`, `SHA512`, `BLAKE2b`, `BLAKE2s`), resolved through the `Common` tables before any Botan call. The constructors also enforce consistency between the pattern's tokens and the algorithms (DH tokens need a DH, KEM tokens need a KEM, `e1`/`ekem1` need an HFS KEM), throwing `ProtocolNotSupportedError` instead of failing mid-handshake.
+Combines a pattern with concrete algorithm choices to form a full protocol configuration. Examples include `Noise_XX_25519_ChaChaPoly_SHA256`, `Noise_pqXX_M768_ChaChaPoly_SHA256`, and `Noise_XXhfs_25519+M768_ChaChaPoly_SHA256`. The `Protocol` class can be built from components or parsed from a string. Every field is allowlisted at construction: a pattern name must be in the registry (HFS names are looked up in full, so only the 35 registered `hfs` patterns parse), a pattern built by the caller must pass `HandshakePattern::IsValid`, and the algorithm names must be exactly the Noise set (`25519`, `448`, `M512`, `M768`, `M1024`; `ChaChaPoly`, `AESGCM`; `SHA256`, `SHA512`, `BLAKE2b`, `BLAKE2s`), resolved through the `Common` tables before any Botan call. The constructors also enforce consistency between the pattern's tokens and the algorithms (DH tokens need a DH, KEM tokens need a KEM, `e1`/`ekem1` need an HFS KEM), throwing `ProtocolNotSupportedError` instead of failing mid-handshake.
 
 **Components**:
 - Handshake pattern (XX, pqXX, XXhfs, etc.)
@@ -392,7 +392,7 @@ In total, the implementation spans several thousand lines of C++, excluding Bota
 - Every module has comprehensive unit tests using Catch2 v3
 - Integration tests for complete handshake flows
 - Cacophony test vectors
-- **Test Suite** (374 test cases):
+- **Test Suite** (390 test cases):
   - `test_cipher` - Cipher module tests (ChaCha20-Poly1305, AES-GCM)
   - `test_hash` - Hash module tests (SHA256, SHA512, BLAKE2b, BLAKE2s)
   - `test_dh` - DH and KEM module tests (X25519, X448, ML-KEM-512/768/1024)
@@ -465,9 +465,9 @@ All cryptographic operations are delegated to **Botan**:
 - Linux ARM64 (Raspberry Pi)
 - Windows x86_64
 
-## Current Status (v1.1.0)
+## Current Status (v1.2.0)
 
-NoisePQC++ v1.1.0 represents a **complete implementation** of the Noise Protocol Framework with Post-Quantum Cryptography (PQC) and Hybrid Forward Secrecy (HFS) support, featuring performance-optimized direct buffer operations and comprehensive benchmarking capabilities.
+NoisePQC++ v1.2.0 represents a **complete implementation** of the Noise Protocol Framework with Post-Quantum Cryptography (PQC) and Hybrid Forward Secrecy (HFS) support, featuring performance-optimized direct buffer operations and comprehensive benchmarking capabilities.
 
 **Completed Features**:
 - ✅ All 59 classical Noise handshake patterns (3 one-way + 12 interactive + 23 deferred + 21 PSK)
@@ -481,7 +481,7 @@ NoisePQC++ v1.1.0 represents a **complete implementation** of the Noise Protocol
 - ✅ Pre-shared key (PSK) modes (21 patterns)
 - ✅ Deferred patterns (23 patterns)
 - ✅ ASIO networking examples (TCP client/server)
-- ✅ Comprehensive test suite (374 test cases)
+- ✅ Comprehensive test suite (390 test cases)
 - ✅ Debug builds with detailed state logging
 - ✅ Cross-platform support (macOS, Linux x86_64/ARM64, Windows)
 
@@ -496,8 +496,8 @@ NoisePQC++ v1.1.0 represents a **complete implementation** of the Noise Protocol
 ## Dependencies
 
 ```
-NoisePQC++ v1.1.0
-├── Botan 3.13.0 (third_party/botan/)
+NoisePQC++ v1.2.0
+├── Botan 3.14.1 (third_party/botan/)
 │   ├── ChaCha20-Poly1305 (AEAD cipher)
 │   ├── AES-256-GCM (AEAD cipher)
 │   ├── SHA-256/512 (hash functions)
@@ -520,14 +520,14 @@ Networking examples and network benchmarks
 ```
 
 **Build System**:
-- CMake 4.3+ (required for C++ modules)
+- CMake 4.4+ (required for C++ modules)
 - Ninja (required for C++ modules)
 - Clang 21 or GCC 15.2+ or MSVC 19.44+
 
-**Platform-Specific Botan 3.13.0 Builds**:
+**Platform-Specific Botan 3.14.1 Builds**:
 Minimized build source included for:
 - macOS (ARM64) with Clang 21
-- Linux (x86_64, ARM64) with Clang 21 and GCC 15.2
+- Linux x86_64 with Clang 21 and GCC 15.2; Linux ARM64 with Clang 21
 - Windows (x86_64) with MSVC 19.44+
 
 ## Performance Characteristics

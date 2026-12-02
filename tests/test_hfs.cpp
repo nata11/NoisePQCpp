@@ -93,6 +93,51 @@ TEST_CASE("HFS - Protocol string parsing", "[hfs][protocol][parsing]") {
     }
 }
 
+TEST_CASE("HFS - misuses of the hfs modifier and of the DH+KEM form are rejected", "[hfs][protocol][error]") {
+    // The hfs modifier is registered for the 12 fundamental and the 23 deferred interactive
+    // patterns only, and its algorithm section is one DH name and one KEM name joined by '+'
+    const std::vector<std::string_view> rejected{
+        // a one-way base pattern
+        "Noise_Khfs_25519+M768_ChaChaPoly_SHA256",
+        "Noise_Xhfs_25519+M768_ChaChaPoly_SHA256",
+        "Noise_Nhfs_25519_ChaChaPoly_SHA256",
+        // together with another modifier
+        "Noise_XXpsk3hfs_25519+M768_ChaChaPoly_SHA256",
+        "Noise_NNhfspsk0_25519+M768_ChaChaPoly_SHA256",
+        "Noise_XXhfspsk3_25519+M768_ChaChaPoly_SHA256",
+        "Noise_XXhfs+psk3_25519+M768_ChaChaPoly_SHA256",
+        "Noise_XXpsk3+hfs_25519+M768_ChaChaPoly_SHA256",
+        "Noise_XXfallback+hfs_25519+M768_ChaChaPoly_SHA256",
+        // a PQ pattern
+        "Noise_pqXXhfs_25519+M768_ChaChaPoly_SHA256",
+        "Noise_pqNNhfs_M768_ChaChaPoly_SHA256",
+        "Noise_pqNhfs_M768+M768_ChaChaPoly_SHA256",
+        // an algorithm section that is not <DH>+<KEM>
+        "Noise_IKhfs_448_ChaChaPoly_SHA256",
+        "Noise_XXhfs_25519+_ChaChaPoly_SHA256",
+        "Noise_XXhfs_+M768_ChaChaPoly_SHA256",
+        "Noise_XXhfs_M768+25519_ChaChaPoly_SHA256",
+        "Noise_XXhfs_25519+Kyber1024_ChaChaPoly_SHA256",
+        "Noise_XXhfs_25519+M768+M768_ChaChaPoly_SHA256",
+        // <DH>+<KEM> without the modifier
+        "Noise_NK1_25519+M768_ChaChaPoly_SHA256",
+        "Noise_pqXX_25519+M768_ChaChaPoly_SHA256",
+        "Noise_N_25519+M768_ChaChaPoly_SHA256",
+        // another spelling of the modifier, or an unknown base
+        "Noise_XXHFS_25519+M768_ChaChaPoly_SHA256",
+        "Noise_xxhfs_25519+M768_ChaChaPoly_SHA256",
+        "Noise_XXhfshfs_25519+M768_ChaChaPoly_SHA256",
+        "Noise_hfs_25519+M768_ChaChaPoly_SHA256",
+        "Noise_ZZhfs_25519+M768_ChaChaPoly_SHA256",
+        "Noise_XX2hfs_25519+M768_ChaChaPoly_SHA256",
+    };
+    REQUIRE(rejected.size() == 27);
+    for (const auto name : rejected) {
+        INFO("protocol: " << name);
+        CHECK_THROWS_AS(Protocol{name}, ProtocolNotSupportedError);
+    }
+}
+
 // ================================
 // Pattern Transformation Tests
 // ================================
@@ -169,13 +214,13 @@ TEST_CASE("HFS - ApplyHFSModifier transformation", "[hfs][pattern][transform]") 
 
     SECTION("IK -> IKhfs transformation") {
         // IK:      <- s            IKhfs:    <- s
-        //          -> e, es, s, ss           -> e, es, s, ss, e1 (e1 after the last DH)
+        //          -> e, es, s, ss           -> e, es, e1, s, ss (e1 after the first DH)
         //          <- e, ee, se              <- e, ee, ekem1, se
         auto hfs = ApplyHFSModifier(IK);
 
         REQUIRE(hfs.String() == "IKhfs");
 
-        // First message: e, es, s, ss, e1 (e1 after ss, the last DH in the message)
+        // First message: e, es, e1, s, ss (e1 after es, the first DH in the message)
         auto& msg0 = hfs.messages[0].tokens;
         REQUIRE(msg0.size() == 5);
         REQUIRE(msg0[0] == Token_e);

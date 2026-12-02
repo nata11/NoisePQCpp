@@ -58,7 +58,7 @@ void print_bytes(std::string_view label, std::span<const std::uint8_t> data) {
 }
 
 int main() {
-    EnableAllLogging(); // No-op unless built with NOISE_DEBUG_BUILD=ON (the default)
+    EnableAllLogging(); // No-op unless built with debug logging (the Debug configuration by default)
     print_separator("NOISE PROTOCOL FRAMEWORK - API EXAMPLE");
     std::println("This example demonstrates the complete Noise API:");
     std::println("  1. Protocol construction (from string and manual)");

@@ -6,7 +6,7 @@
 # - Output directory settings
 # - Link-time optimization
 # - Test data path
-# - Debug/Production build options
+# - Debug logging per configuration (debug or production modules)
 # - Benchmarks
 #
 # Options can be set via CMake command line: cmake -DOPTION_NAME=VALUE ..
@@ -103,27 +103,50 @@ target_compile_definitions(noisepqc_testdata INTERFACE TESTDATA_DIR="${CMAKE_SOU
 # ================================
 # Logging Configuration
 # ================================
-# Controls whether debug logging is compiled into the library
+# Controls which configurations compile in debug logging:
 #
-# ON  = Debug build with verbose logging enabled
-#       Uses: CipherState.debug.cppm, SymmetricState.debug.cppm, HandshakeState.debug.cppm
-#       Adds NOISE_DEBUG_BUILD compile definition
-#       Enables detailed logging for cipher, symmetric, and handshake operations
+# AUTO = (default) the Debug configuration builds the debug modules
+#        (CipherState.debug.cppm, SymmetricState.debug.cppm,
+#        HandshakeState.debug.cppm) with the NOISE_DEBUG_BUILD definition
+#        and detailed logging; every other configuration builds the
+#        production modules (CipherState.cppm, SymmetricState.cppm,
+#        HandshakeState.cppm), where the logging functions are no-ops
+# ON   = every configuration builds the debug modules
+# OFF  = every configuration builds the production modules
 #
-# OFF = Production build without logging overhead
-#       Uses: CipherState.cppm, SymmetricState.cppm, HandshakeState.cppm
-#       Logging functions become no-ops, zero runtime overhead
+# This block sets NOISE_DEBUG_MODE and the three *_MODULE paths; the
+# definition itself is set on the noisepqc target in src/CMakeLists.txt.
 #
-option(NOISE_DEBUG_BUILD "Build with debug logging enabled" ON)
+set(NOISE_DEBUG_BUILD "AUTO" CACHE STRING
+    "Debug logging: AUTO (Debug configuration only), ON (every configuration) or OFF (none)")
+set_property(CACHE NOISE_DEBUG_BUILD PROPERTY STRINGS AUTO ON OFF)
+string(TOUPPER "${NOISE_DEBUG_BUILD}" DEBUG_BUILD_VALUE)
+if(DEBUG_BUILD_VALUE STREQUAL "AUTO")
+    set(NOISE_DEBUG_MODE "AUTO")
+    message(STATUS "NoisePQC++: debug logging in the Debug configuration only (NOISE_DEBUG_BUILD=AUTO)")
+elseif(DEBUG_BUILD_VALUE MATCHES "^(ON|TRUE|YES|Y|1)$")
+    set(NOISE_DEBUG_MODE "ON")
+    message(STATUS "NoisePQC++: debug logging in every configuration (NOISE_DEBUG_BUILD=ON)")
+elseif(DEBUG_BUILD_VALUE MATCHES "^(OFF|FALSE|NO|N|0)$")
+    set(NOISE_DEBUG_MODE "OFF")
+    message(STATUS "NoisePQC++: debug logging disabled (NOISE_DEBUG_BUILD=OFF)")
+else()
+    message(FATAL_ERROR "NOISE_DEBUG_BUILD must be AUTO, ON or OFF (got '${NOISE_DEBUG_BUILD}')")
+endif()
 
-if(NOISE_DEBUG_BUILD)
-    message(STATUS "NoisePQC++: Debug build with logging ENABLED")
+# Under AUTO the file set's three state entries depend on the configuration,
+# so each configuration compiles only the 11 module files it uses.
+if(NOISE_DEBUG_MODE STREQUAL "AUTO")
+    foreach(STATE_NAME CipherState SymmetricState HandshakeState)
+        string(TOUPPER "${STATE_NAME}" STATE_UPPER)
+        set(${STATE_UPPER}_MODULE
+            "$<IF:$<CONFIG:Debug>,${CMAKE_SOURCE_DIR}/src/${STATE_NAME}.debug.cppm,${CMAKE_SOURCE_DIR}/src/${STATE_NAME}.cppm>")
+    endforeach()
+elseif(NOISE_DEBUG_MODE STREQUAL "ON")
     set(CIPHERSTATE_MODULE "${CMAKE_SOURCE_DIR}/src/CipherState.debug.cppm")
     set(SYMMETRICSTATE_MODULE "${CMAKE_SOURCE_DIR}/src/SymmetricState.debug.cppm")
     set(HANDSHAKESTATE_MODULE "${CMAKE_SOURCE_DIR}/src/HandshakeState.debug.cppm")
-    add_compile_definitions(NOISE_DEBUG_BUILD)
 else()
-    message(STATUS "NoisePQC++: Production build with logging DISABLED")
     set(CIPHERSTATE_MODULE "${CMAKE_SOURCE_DIR}/src/CipherState.cppm")
     set(SYMMETRICSTATE_MODULE "${CMAKE_SOURCE_DIR}/src/SymmetricState.cppm")
     set(HANDSHAKESTATE_MODULE "${CMAKE_SOURCE_DIR}/src/HandshakeState.cppm")

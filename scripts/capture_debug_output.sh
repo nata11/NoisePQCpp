@@ -4,7 +4,7 @@
 # and produce white-background HTML, Markdown, and/or PNG files.
 #
 # Usage: ./scripts/capture_debug_output.sh [--html] [--md] [--png] <PATTERN>
-# Set PATTERN_ZOO to run another Debug pattern_zoo (built with NOISE_DEBUG_BUILD=ON).
+# Set PATTERN_ZOO to run another pattern_zoo built with debug logging (a Debug configuration by default, or NOISE_DEBUG_BUILD=ON).
 #
 # Examples:
 #   ./scripts/capture_debug_output.sh XXhfs           # default: HTML + Markdown
@@ -157,7 +157,7 @@ if [[ ! -x "${PATTERN_ZOO}" ]]; then
     echo ""
     echo "Build it with:"
     echo "  cmake --build cmake-build-debug-clang-21 --target pattern_zoo"
-    echo "Or set PATTERN_ZOO to a Debug pattern_zoo built with NOISE_DEBUG_BUILD=ON."
+    echo "Or set PATTERN_ZOO to a pattern_zoo built with debug logging (a Debug configuration by default, or NOISE_DEBUG_BUILD=ON)."
     exit 1
 fi
 

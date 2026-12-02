@@ -3,11 +3,13 @@ FROM ubuntu:26.04
 LABEL org.opencontainers.image.source=https://github.com/nata11/NoisePQCpp
 LABEL org.opencontainers.image.description="NoisePQC++ build environment with GCC 15.2 on Ubuntu 26.04"
 LABEL org.opencontainers.image.title="NoisePQC++ GCC 15 Build Environment"
-LABEL org.opencontainers.image.version="1.1.0"
+LABEL org.opencontainers.image.version="1.2.0"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG CMAKE_VERSION=4.3.5
+ARG CMAKE_VERSION=4.4.5
+# SHA-256 of Kitware's x86_64 installer for CMAKE_VERSION (cmake-<version>-SHA-256.txt)
+ARG CMAKE_SHA256_X86_64=19a27f98586816e61167b8abad8cba38a58097cadf58c2e927f9552db9be5027
 ARG TARGETARCH
 
 # This image is published for linux/amd64 only. Fail loudly rather than
@@ -39,9 +41,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     jq \
     && rm -rf /var/lib/apt/lists/*
 
-# Install exact CMake 4.3.5 from Kitware release.
+# Install exact CMake 4.4.5 from Kitware release. The installer is checked
+# against Kitware's SHA-256 before it runs; a mismatch stops the build.
 RUN curl -fsSL "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.sh" \
       -o /tmp/cmake.sh && \
+    echo "${CMAKE_SHA256_X86_64}  /tmp/cmake.sh" | sha256sum -c - && \
     chmod +x /tmp/cmake.sh && \
     /tmp/cmake.sh --skip-license --prefix=/usr/local && \
     rm /tmp/cmake.sh

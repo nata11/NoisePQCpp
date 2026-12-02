@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 4, "minor": 3, "patch": 0 },
+  "cmakeMinimumRequired": { "major": 4, "minor": 4, "patch": 0 },
   "configurePresets": [
     {
       "name": "windows-base",
@@ -9,7 +9,6 @@
       "binaryDir": "${sourceDir}/build/${presetName}",
       "architecture": { "value": "x64", "strategy": "external" },
       "toolset": { "value": "host=x64", "strategy": "external" },
-      "cacheVariables": { "NOISE_DEBUG_BUILD": "OFF" },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     },
     {

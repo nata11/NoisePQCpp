@@ -24,7 +24,7 @@ These examples show how to integrate the Noise Protocol Framework with real netw
 ## Prerequisites
 
 - asio 1.39.0 (standalone), downloaded automatically via CMake FetchContent
-- CMake 4.3+
+- CMake 4.4+
 - C++23 compatible compiler (Clang 21, GCC 15.2+, MSVC 19.44+)
 
 ## Building
@@ -224,4 +224,4 @@ lsof -i :12345                           # what holds the port
 
 ---
 
-**Version**: NoisePQC++ v1.1.0
+**Version**: NoisePQC++ v1.2.0

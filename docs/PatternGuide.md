@@ -1,7 +1,7 @@
 # Noise Protocol Patterns Reference
 
-**Version**: 1.1.0
-**Last Updated**: 2026-11-13
+**Version**: 1.2.0
+**Last Updated**: 2026-12-02
 
 ## Overview
 This document lists all Noise Protocol patterns implemented in NoisePQC++, including:
@@ -343,10 +343,10 @@ Noise_XXhfs_25519+M768_ChaChaPoly_SHA256
 | **XKhfs** | `<- s` | `-> e, es, e1`<br>`<- e, ee, ekem1`<br>`-> s, se` | XK | Hybrid mutual (known server) |
 | **XXhfs** | | `-> e, e1`<br>`<- e, ee, ekem1, s, es`<br>`-> s, se` | XX | Hybrid mutual auth |
 | **KNhfs** | `-> s` | `-> e, e1`<br>`<- e, ee, ekem1, se` | KN | Hybrid (known initiator) |
-| **KKhfs** | `-> s, <- s` | `-> e, es, ss, e1`<br>`<- e, ee, ekem1, se` | KK | Hybrid (both known) |
+| **KKhfs** | `-> s, <- s` | `-> e, es, e1, ss`<br>`<- e, ee, ekem1, se` | KK | Hybrid (both known) |
 | **KXhfs** | `-> s` | `-> e, e1`<br>`<- e, ee, ekem1, se, s, es` | KX | Hybrid (known initiator) |
 | **INhfs** | | `-> e, e1, s`<br>`<- e, ee, ekem1, se` | IN | Immediate hybrid initiator |
-| **IKhfs** | `<- s` | `-> e, es, s, ss, e1`<br>`<- e, ee, ekem1, se` | IK | Immediate hybrid mutual |
+| **IKhfs** | `<- s` | `-> e, es, e1, s, ss`<br>`<- e, ee, ekem1, se` | IK | Immediate hybrid mutual |
 | **IXhfs** | | `-> e, e1, s`<br>`<- e, ee, ekem1, se, s, es` | IX | Immediate hybrid responder |
 
 The 23 deferred patterns take the `hfs` modifier by the same two rules, for example **XX1hfs**: `-> e, e1` / `<- e, ee, ekem1, s` / `-> es, s, se`.
@@ -361,7 +361,7 @@ The 23 deferred patterns take the `hfs` modifier by the same two rules, for exam
 | **ekem1** | KEM encapsulation to e1 | KEM shared secret |
 
 - **`e1` is sent once, by the initiator only.** The responder replies with `ekem1`; it does not send an `e1` of its own.
-- **`e1` placement**: `e1` follows the initiator's `e`, except when that same message also performs a DH operation, in which case `e1` follows the last DH in the message (compare `NNhfs` message 1, `-> e, e1`, with `NKhfs` message 1, `-> e, es, e1`).
+- **`e1` placement**: `e1` follows the initiator's `e`, except when that same message also performs a DH operation, in which case `e1` follows the first DH after `e` (compare `NNhfs` message 1, `-> e, e1`, with `NKhfs` message 1, `-> e, es, e1`, and `IKhfs` message 1, `-> e, es, e1, s, ss`). Before 1.2.0, `e1` followed the last DH of the message, which differs for KKhfs and IKhfs only.
 
 **Key Insight**: HFS patterns mix **both** DH and KEM secrets into the chaining key, ensuring security even if one primitive is broken.
 
@@ -448,7 +448,7 @@ HFS:       Noise_XXhfs_25519+M768_ChaChaPoly_BLAKE2s
 
 ## Testing Matrix
 
-All 107 patterns are fully tested with comprehensive test coverage (374 test cases).
+All 107 patterns are fully tested with comprehensive test coverage (390 test cases).
 
 | Pattern | Unit Test | Integration Test | Interop Test | File Location |
 |---------|-----------|------------------|--------------|---------------|
@@ -583,7 +583,7 @@ See [examples/example_test.cpp](../examples/example_test.cpp) for complete worki
 
 ---
 
-**Last Updated**: 2026-11-13
+**Last Updated**: 2026-12-02
 **Pattern Count**: 107 patterns (59 classical + 13 PQ + 35 HFS, all tested)
-**Test Coverage**: 374 test cases
+**Test Coverage**: 390 test cases
 **Specification Version**: Revision 34+ (with PQNoise and HFS extensions)

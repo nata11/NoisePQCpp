@@ -2,6 +2,10 @@
 # Third-Party Dependencies
 # ================================
 
+# None of the third-party libraries uses import std. CMake 4.4 links every target with
+# CXX_MODULE_STD on to its C++20 std module, which Google Benchmark's C++17 targets reject.
+set(CMAKE_CXX_MODULE_STD OFF)
+
 # ================================
 # Botan Cryptographic Library
 # ================================

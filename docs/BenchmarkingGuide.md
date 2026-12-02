@@ -20,7 +20,7 @@ This guide explains how to configure CMake, build, and run the NoisePQC++ benchm
 NoisePQC++ includes three categories of benchmarks:
 
 - **Local handshake benchmarks** — 41 benchmarks: 36 handshakes across classical (8), PQ (12) and HFS (16) configurations with various DH/KEM algorithm combinations, plus 5 key-generation benchmarks
-- **Network benchmarks** — TCP client/server benchmarks measuring real-world handshake latency over TCP in 6 protocol modes (`nn`, `xx`, `pqnn`, `pqxx`, `nnhfs`, `xxhfs`), all covered by the automated run (`scripts/run_benchmarks.sh`)
+- **Network benchmarks** — TCP client/server benchmarks measuring real-world handshake latency over TCP in 12 protocol modes (`nn`, `xx`, `ik`, `kk`, `pqnn`, `pqxx`, `pqik`, `pqkk`, `nnhfs`, `xxhfs`, `ikhfs`, `kkhfs`), all covered by the automated run (`scripts/run_benchmarks.sh`)
 - **Stress tests** — Multi-threaded concurrent handshake throughput and latency under load
 
 The local benchmarks (`bench_handshake`, `bench_example`) use [Google Benchmark](https://github.com/google/benchmark) v1.10.0, downloaded via CMake FetchContent at configure time; the network benchmarks are standalone programs.
@@ -179,10 +179,28 @@ mkdir -p out
 ./build/bin/Release/benchmarks/network/bench_stress --mode xx --clients 10 --iterations 50
 ```
 
-A server and its clients must use the same `--mode`. Six modes are
-supported: `nn`, `xx`, `pqnn`, `pqxx`, `nnhfs` and `xxhfs`. The `ik`, `kk`,
-`pqik`, `pqkk`, `ikhfs` and `kkhfs` modes that `--help` lists aren't supported
-yet: the responder's static key isn't sent before the handshake.
+A server and its clients must use the same `--mode`. Twelve modes are
+supported: `nn`, `xx`, `ik`, `kk`, `pqnn`, `pqxx`, `pqik`, `pqkk`, `nnhfs`, `xxhfs`, `ikhfs`, `kkhfs`.
+
+In the six ik and kk modes one or both static keys are known before the
+handshake. The programs read them from key files, which `bench_server --keygen`
+writes beforehand, so no key is exchanged while a handshake is timed:
+
+```bash
+# Once: write server.key, server.pub, client.key and client.pub for the mode
+./build/bin/Release/benchmarks/network/bench_server --mode ik --keygen keys-ik
+
+# Terminal 1: the server, with its static key pair
+./build/bin/Release/benchmarks/network/bench_server --mode ik --count 100 \
+  --static-key keys-ik/server.key
+
+# Terminal 2: the client, with the server's static public key
+./build/bin/Release/benchmarks/network/bench_client --mode ik --iterations 100 \
+  --remote-static keys-ik/server.pub
+```
+
+The kk modes need both sides' keys; see [benchmarks/README.md](../benchmarks/README.md#key-files-for-the-ik-and-kk-modes),
+which also lists the options, the key file format and the exit codes.
 
 For filtering options, export formats, latency simulation, available network modes, and analysis workflows, see [benchmarks/README.md](../benchmarks/README.md).
 
@@ -201,9 +219,11 @@ This automates:
 2. System and build details (`system_info.txt`)
 3. Local benchmark execution with JSON export
 4. JSON-to-CSV conversion via `analysis/scripts/json_to_csv.py`
-5. Network benchmarks across all 6 modes (`nn`, `xx`, `pqnn`, `pqxx`, `nnhfs`, `xxhfs`)
+5. Network benchmarks across all 12 modes (`nn`, `xx`, `ik`, `kk`, `pqnn`, `pqxx`, `pqik`, `pqkk`, `nnhfs`, `xxhfs`, `ikhfs`, `kkhfs`), 100 handshakes each, so `network_results.csv` has 1,200 data rows. The key files of the ik and kk modes are written to a temporary directory first
 6. Stress tests in the `xx`, `pqxx` and `xxhfs` modes with 1, 5, and 10 concurrent clients
 7. Summary of all generated data files
+
+If a network or stress run fails, the script stops and names the mode.
 
 ### Options
 
@@ -220,8 +240,8 @@ An unknown option is an error. A relative `FILE` or `DIR` is relative to the cur
 - **Toolchain.** Without `--toolchain`, the script picks `cmake/clang21-macOS-toolchain.cmake` on macOS. On Linux it picks `cmake/clang21-linux-toolchain.cmake` if `/usr/bin/clang++-21` exists, otherwise `cmake/gcc15-linux-toolchain.cmake` if `g++-15` is on `PATH`. To use GCC on a host that has both compilers, pass `--toolchain cmake/gcc15-linux-toolchain.cmake`.
 - **Build directory.** The script uses its own build directory under `out/` (ignored by git), for example `out/bench-clang21-linux-toolchain`, never an IDE's. It configures that directory on every run with `-G "Ninja Multi-Config"`, `-DNOISE_DEBUG_BUILD=OFF` and `-DNOISEPQC_BUILD_BENCHMARKS=ON`, so debug logging is always off in the measured binaries. If the directory was configured with a different toolchain file, the script stops with an error, because CMake ignores a changed toolchain file in an existing build directory.
 - **Output directory.** Each run writes to a new directory, for example `out/bench-results/20261106T164500Z-myhost`. `analysis/data/` holds the tracked data of the v0.9.0 paper. The script writes there only when you pass `--out-dir analysis/data`, and then it prints a warning first.
-- **Run details.** `system_info.txt` records the commit and whether the working tree was clean, the OS and CPU, the compiler, the toolchain file, `NOISE_DEBUG_BUILD`, `NOISE_BOTAN_ARCH_FLAGS` and the number of `bench_handshake` registrations.
-- **Linux arm64.** Numbers taken on Linux arm64 with 1.0.0 or 1.1.0 reflect Botan's portable code paths; see the [known limitation in the Build Guide](BuildGuide.md#isa-baseline-optimization-and-linking).
+- **Run details.** `system_info.txt` records the commit, the hash of its source tree (`Tree:`) and whether the working tree was clean, the OS and CPU, the compiler, the toolchain file, `NOISE_DEBUG_BUILD`, `NOISE_BOTAN_ARCH_FLAGS` and the number of `bench_handshake` registrations. The tree hash names the committed sources without their history, so it is the same in every clone or mirror that holds the same files.
+- **Linux arm64.** Numbers taken on Linux arm64 with 1.0.0 or 1.1.0 reflect Botan's portable code paths, and are not comparable with numbers from 1.2.0, where Botan detects the CPU's features at run time; see "Linux arm64 before 1.2.0" in the [Build Guide](BuildGuide.md#isa-baseline-optimization-and-linking).
 
 To generate figures and the report from a run, pass its output directory to the render script. The benchmark script prints this line when it finishes:
 

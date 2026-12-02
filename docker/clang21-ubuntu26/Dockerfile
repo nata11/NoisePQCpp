@@ -3,11 +3,14 @@ FROM ubuntu:26.04
 LABEL org.opencontainers.image.source=https://github.com/nata11/NoisePQCpp
 LABEL org.opencontainers.image.description="NoisePQC++ build environment with Clang 21 on Ubuntu 26.04"
 LABEL org.opencontainers.image.title="NoisePQC++ Clang 21 Build Environment"
-LABEL org.opencontainers.image.version="1.1.0"
+LABEL org.opencontainers.image.version="1.2.0"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG CMAKE_VERSION=4.3.5
+ARG CMAKE_VERSION=4.4.5
+# SHA-256 of Kitware's installers for CMAKE_VERSION (cmake-<version>-SHA-256.txt)
+ARG CMAKE_SHA256_X86_64=19a27f98586816e61167b8abad8cba38a58097cadf58c2e927f9552db9be5027
+ARG CMAKE_SHA256_AARCH64=a3ea2c5233242499397998ee0133890f6f35b6356dc004f6e83df5837cf76076
 ARG TARGETARCH
 
 # System dependencies, Clang 21, libc++, Ninja, Git, Python, and useful tools.
@@ -39,16 +42,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     jq \
     && rm -rf /var/lib/apt/lists/*
 
-# Install exact CMake 4.3.5 from Kitware release. Ubuntu's packaged cmake is
-# not guaranteed to be >= 4.3, which the top-level CMakeLists.txt requires.
+# Install exact CMake 4.4.5 from Kitware release. Ubuntu's packaged cmake is
+# not guaranteed to be >= 4.4, which the top-level CMakeLists.txt requires.
+# The installer is checked against Kitware's SHA-256 for its architecture
+# before it runs; a mismatch stops the build.
 # TARGETARCH is provided by Docker BuildKit/buildx.
 RUN case "${TARGETARCH}" in \
-      "amd64") CMAKE_ARCH="x86_64" ;; \
-      "arm64") CMAKE_ARCH="aarch64" ;; \
+      "amd64") CMAKE_ARCH="x86_64"; CMAKE_SHA256="${CMAKE_SHA256_X86_64}" ;; \
+      "arm64") CMAKE_ARCH="aarch64"; CMAKE_SHA256="${CMAKE_SHA256_AARCH64}" ;; \
       *) echo "Unsupported TARGETARCH=${TARGETARCH}" && exit 1 ;; \
     esac && \
     curl -fsSL "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-${CMAKE_ARCH}.sh" \
       -o /tmp/cmake.sh && \
+    echo "${CMAKE_SHA256}  /tmp/cmake.sh" | sha256sum -c - && \
     chmod +x /tmp/cmake.sh && \
     /tmp/cmake.sh --skip-license --prefix=/usr/local && \
     rm /tmp/cmake.sh

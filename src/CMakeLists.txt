@@ -30,6 +30,14 @@ target_sources(noisepqc
     FILES ${NOISE_MODULES}
 )
 
+# The debug modules are selected in cmake/BuildConfig.cmake; the definition
+# that goes with them belongs to this library and to the code that imports it.
+if(NOISE_DEBUG_MODE STREQUAL "AUTO")
+    target_compile_definitions(noisepqc PUBLIC "$<$<CONFIG:Debug>:NOISE_DEBUG_BUILD>")
+elseif(NOISE_DEBUG_MODE STREQUAL "ON")
+    target_compile_definitions(noisepqc PUBLIC NOISE_DEBUG_BUILD)
+endif()
+
 # Link dependencies (Botan is required by the modules)
 target_link_libraries(noisepqc PUBLIC botan_static)
 

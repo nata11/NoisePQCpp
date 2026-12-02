@@ -29,11 +29,20 @@
 #include <json.hpp>
 
 import noise;
+import std;
 
 using json = nlohmann::json;
 using namespace Botan;
 using namespace Noise;
 using ByteVec = std::vector<std::uint8_t>;
+
+// testdata/cacophony.json as committed. Both test cases check these counts, so a shorter file or a
+// loop that stops early fails.
+constexpr std::size_t CACOPHONY_VECTORS = 944;
+constexpr std::size_t CACOPHONY_PSK_VECTORS = 336;
+constexpr std::size_t CACOPHONY_25519_VECTORS = 472;
+constexpr std::size_t CACOPHONY_448_VECTORS = 472;
+constexpr std::size_t CACOPHONY_MESSAGES = 5664;
 
 // ============================================================================
 // Test Vector Structures
@@ -69,6 +78,14 @@ struct TestVector {
 
     // Messages
     std::vector<TestMessage> messages; //always present in test vectors
+};
+
+// What the vector loop checked: the handshake runs on each side, the messages and the handshake hashes
+struct VectorCounts {
+    std::size_t initiatorRuns{};
+    std::size_t responderRuns{};
+    std::size_t messages{};
+    std::size_t handshakeHashes{};
 };
 
 KeyPair keypair_from_private(std::size_t key_size, const std::vector<std::uint8_t>& private_key) {
@@ -226,7 +243,7 @@ std::pair<HandshakeConfig, HandshakeConfig> create_test_vector_configs(
 // Message Testing Logic
 // ============================================================================
 
-void test_vector_messages(const TestVector& vec, HandshakeState& hs) {
+void test_vector_messages(const TestVector& vec, HandshakeState& hs, VectorCounts& counts) {
 
     const bool is_initiator = hs.IsInitiator();
     const bool writeOnEven = hs.IsInitiator();
@@ -264,6 +281,7 @@ void test_vector_messages(const TestVector& vec, HandshakeState& hs) {
                 if (!vec.handshake_hash.empty()) {
                     auto actual_hash = hs.GetStatus().handshakeHash;
                     REQUIRE_THAT(actual_hash, Catch::Matchers::Equals(vec.handshake_hash));
+                    ++counts.handshakeHashes;
                 }
                 auto cipher_states = hs.GetStatus().cipherStates;
                 REQUIRE(cipher_states.has_value());
@@ -311,6 +329,13 @@ void test_vector_messages(const TestVector& vec, HandshakeState& hs) {
             }
         }
         REQUIRE_THAT(result, Catch::Matchers::Equals(expected));
+        ++counts.messages;
+    }
+
+    if (is_initiator) {
+        ++counts.initiatorRuns;
+    } else {
+        ++counts.responderRuns;
     }
 
     if (txCs != nullptr) {
@@ -335,6 +360,7 @@ TEST_CASE("Test vectors from cacophony.json", "[vectors][small1]") {
     SECTION("Run full protocol tests - All protocols") {
         REQUIRE(!vectors.empty());
 
+        VectorCounts counts;
         for (const auto& vec : vectors) {
             INFO("Testing protocol: " << vec.protocol_name);
             REQUIRE(!vec.protocol_name.empty());
@@ -352,16 +378,53 @@ TEST_CASE("Test vectors from cacophony.json", "[vectors][small1]") {
             // Test initiator perspective
             {
                 HandshakeState init_hs{init_cfg};
-                test_vector_messages(vec, init_hs);
+                test_vector_messages(vec, init_hs, counts);
             }
 
             // Test responder perspective (need fresh state)
             {
                 HandshakeState resp_hs{resp_cfg};
-                test_vector_messages(vec, resp_hs);
+                test_vector_messages(vec, resp_hs, counts);
             }
         }
+
+        // Every vector ran from both sides, and every message and handshake hash was checked
+        std::println("cacophony.json: {} vectors, {} handshake runs ({} initiator, {} responder), "
+                     "{} messages and {} handshake hashes verified",
+                     vectors.size(), counts.initiatorRuns + counts.responderRuns, counts.initiatorRuns,
+                     counts.responderRuns, counts.messages, counts.handshakeHashes);
+        CHECK(vectors.size() == CACOPHONY_VECTORS);
+        CHECK(counts.initiatorRuns == CACOPHONY_VECTORS);
+        CHECK(counts.responderRuns == CACOPHONY_VECTORS);
+        CHECK(counts.messages == 2 * CACOPHONY_MESSAGES);
+        CHECK(counts.handshakeHashes == 2 * CACOPHONY_VECTORS);
     }
+}
+
+TEST_CASE("Test vectors - cacophony.json inventory", "[vectors][inventory]") {
+    const auto vectors = load_test_vectors(std::string(TESTDATA_DIR) + "/cacophony.json");
+
+    std::set<std::string> names;
+    std::size_t pskVectors = 0;
+    std::size_t x25519Vectors = 0;
+    std::size_t x448Vectors = 0;
+    std::size_t messages = 0;
+    for (const auto& vec : vectors) {
+        names.insert(vec.protocol_name);
+        pskVectors += vec.protocol_name.find("psk") != std::string::npos ? 1 : 0;
+        x25519Vectors += vec.protocol_name.find("_25519_") != std::string::npos ? 1 : 0;
+        x448Vectors += vec.protocol_name.find("_448_") != std::string::npos ? 1 : 0;
+        messages += vec.messages.size();
+    }
+    std::println("cacophony.json inventory: {} vectors, {} protocol names, {} with psk, {} with 25519, "
+                 "{} with 448, {} messages",
+                 vectors.size(), names.size(), pskVectors, x25519Vectors, x448Vectors, messages);
+    CHECK(vectors.size() == CACOPHONY_VECTORS);
+    CHECK(names.size() == CACOPHONY_VECTORS);
+    CHECK(pskVectors == CACOPHONY_PSK_VECTORS);
+    CHECK(x25519Vectors == CACOPHONY_25519_VECTORS);
+    CHECK(x448Vectors == CACOPHONY_448_VECTORS);
+    CHECK(messages == CACOPHONY_MESSAGES);
 }
 
 // ============================================================================

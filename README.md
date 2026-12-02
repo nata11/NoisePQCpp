@@ -18,12 +18,12 @@ NoisePQC++ is a modern, type-safe implementation of the [Noise Protocol Framewor
 - **Post-Quantum Ready**: ML-KEM (CRYSTALS-Kyber) support with 13 PQ patterns (1 one-way + 12 interactive), such as pqXX and pqNK
 - **Hybrid Forward Secrecy**: 35 HFS patterns (12 interactive + 23 deferred) combining classical DH with post-quantum KEM
 - **Cross-Platform**: Supports macOS (ARM64, Apple Silicon), Linux (x86_64, ARM64), and Windows (x86_64)
-- **Well-Tested**: Comprehensive test suite with 374 test cases in 13 executables
+- **Well-Tested**: Comprehensive test suite with 390 test cases in 13 executables
 - **Modular Design**: Clean separation between cipher, hash, DH, KEM, and state management
 - **ASIO Networking Examples**: Ready-to-use TCP client/server examples with Noise Protocol
 - **Performance Optimized**: Data is encrypted and decrypted directly into output buffers, keeping copies and memory allocations to a minimum
 - **Comprehensive Benchmarking**: Google Benchmark integration with handshake and network performance benchmarks
-- **Instrumentation**: Builds with `NOISE_DEBUG_BUILD` (on by default) provide color-coded, real-time logging of handshake state transitions, token processing, and key exchanges—ideal for learning and protocol analysis. See [LoggingAndDebugging.md](docs/LoggingAndDebugging.md)
+- **Instrumentation**: Builds with `NOISE_DEBUG_BUILD` (in Debug builds by default) provide color-coded, real-time logging of handshake state transitions, token processing, and key exchanges—ideal for learning and protocol analysis. See [LoggingAndDebugging.md](docs/LoggingAndDebugging.md)
 
 ### Supported Algorithms
 
@@ -92,24 +92,24 @@ All classical, PQ, and HFS patterns are implemented and covered by automated tes
 ### Prerequisites
 
 - **C++23 Compiler**:
-  - Clang 21.1.x (Required for C++ modules and "import std;". Tested on macOS (Apple Silicon), Linux (x86_64, ARM64, Raspberry Pi 5 ARM64))
+  - Clang 21.1.x (Required for C++ modules and "import std;". Tested on macOS (Apple Silicon), Linux (x86_64, ARM64, Raspberry Pi 5 ARM64). The only compiler supported on Linux ARM64)
   - MSVC 19.44+ (Visual Studio 2022 17.14+, Windows 11 x86_64; build with `-G Ninja`, see [docs/BuildGuide.md](docs/BuildGuide.md#windows-x86_64))
-  - GCC 15.2+ (Required for C++ modules and "import std;". Tested on Linux x86_64)
-- **CMake** 4.3+ (required for `import std;` support)
+  - GCC 15.2+ (Required for C++ modules and "import std;". Tested on Linux x86_64. Not supported on Linux ARM64, where the configure step stops with an error)
+- **CMake** 4.4+ (required for `import std;` support)
 - **Ninja** build system (required for C++ modules)
 - **Catch2** v3.16.1 (downloaded automatically via CMake FetchContent and built with the project's toolchain)
 - **Google Benchmark** v1.10.0 for the benchmarks (downloaded automatically via CMake FetchContent)
 - **ASIO** 1.39.0 (standalone, non-Boost) for the networking examples and network benchmarks (downloaded automatically via CMake FetchContent)
-- **Botan** 3.13.0 (included in `third_party/` for multiple platforms)
+- **Botan** 3.14.1 (included in `third_party/` for multiple platforms)
 - **Minimum CPU**: x86-64-v3 (AVX2) on x86_64 Linux and Windows; Cortex-A76 (ARMv8.2-A) on arm64 Linux, Raspberry Pi 5 included. The defaults and the `-DNOISE_BOTAN_ARCH_FLAGS` override are in [ISA baseline, optimization and linking](docs/BuildGuide.md#isa-baseline-optimization-and-linking)
 
 ### Build Instructions
 
 **Note**: On the first CMake configure of a build tree, Catch2, asio and Google Benchmark (when benchmarks are enabled and the build is Release or multi-config) are downloaded automatically via FetchContent and built with the project's toolchain; a system-wide installation is never used.
 
-**Botan 3.13.0** minimized build sources are provided in `third_party/` for:
+**Botan 3.14.1** minimized build sources are provided in `third_party/` for:
 - **macOS**: ARM64 (Apple Silicon) with Clang 21
-- **Linux**: x86_64 and ARM64 with GCC 15.2 and Clang 21
+- **Linux**: x86_64 with GCC 15.2 or Clang 21; ARM64 with Clang 21 only
 - **Windows**: x86_64 with MSVC 19.44+
 
 ```bash
@@ -117,7 +117,7 @@ All classical, PQ, and HFS patterns are implemented and covered by automated tes
 # Use the appropriate toolchain file for your platform:
 #   - macOS (Apple Silicon): cmake/clang21-macOS-toolchain.cmake
 #   - Linux incl. Raspberry Pi 5 (Clang 21): cmake/clang21-linux-toolchain.cmake
-#   - Linux (GCC 15.2+): cmake/gcc15-linux-toolchain.cmake
+#   - Linux x86_64 (GCC 15.2+): cmake/gcc15-linux-toolchain.cmake
 #   - Windows (MSVC): no toolchain file; in the x64 Native Tools Command Prompt: cmake --workflow --preset windows-release
 ```
 
@@ -126,7 +126,7 @@ All classical, PQ, and HFS patterns are implemented and covered by automated tes
 **Supported Architectures**: x86_64 and ARM64 (tested on Ubuntu 26.04 x86_64/ARM64 and Raspberry Pi 5 on Debian Trixie)
 
 ```bash
-# Install dependencies. The packaged cmake may be older than 4.3; see the CMake note in docs/BuildGuide.md.
+# Install dependencies. The packaged cmake may be older than 4.4; see the CMake note in docs/BuildGuide.md.
 sudo apt update
 sudo apt install cmake ninja-build clang-21 clang-tools-21 llvm-21 libc++-21-dev libc++abi-21-dev
 
@@ -146,7 +146,7 @@ For platform-specific instructions (macOS, Raspberry Pi, GCC 15.2+, Windows, Doc
 
 ## Testing
 
-The project includes a comprehensive test suite with **374 test cases** in 13 executables:
+The project includes a comprehensive test suite with **390 test cases** in 13 executables:
 
 ```bash
 # Run all tests
@@ -318,9 +318,9 @@ Comprehensive documentation is available in the [docs/](docs/) directory:
 
 ## Development Status
 
-**Current Version**: 1.1.0 (Performance Optimized PQC + HFS Noise Protocol Framework)
+**Current Version**: 1.2.0 (Performance Optimized PQC + HFS Noise Protocol Framework)
 
-This release includes complete implementations of classical Noise, Post-Quantum Noise (PQNoise), and Hybrid Forward Secrecy (HFS) patterns, providing quantum-resistant cryptographic options alongside classical primitives. Version 1.1.0 follows a complete review of the library code: Botan exceptions no longer cross the API (failures surface as `NoiseError` and its subclasses), keys and protocol names are checked earlier, secret material is scrubbed as soon as it is no longer needed, and handshakes cost fewer instructions and allocations. The build adds an ISA baseline, link-time optimization, dead-stripping and a static C++ runtime on Linux. 1.1.0 has breaking changes; see the [CHANGELOG](CHANGELOG.md).
+This release includes complete implementations of classical Noise, Post-Quantum Noise (PQNoise), and Hybrid Forward Secrecy (HFS) patterns, providing quantum-resistant cryptographic options alongside classical primitives. Version 1.2.0 moves to Botan 3.14.1, with bundled sources that are checked against a manifest at configure time. On Linux arm64 (Raspberry Pi 5, AWS Graviton) Botan now detects the CPU's features at run time; earlier versions ran its portable code there. It corrects the position of the `e1` token in the KKhfs and IKhfs patterns, so that the `hfs` modifier follows the rule of the Noise HFS extension. Debug logging now follows the build configuration: a Debug build logs, and other configurations do not unless asked. The network benchmarks' ik and kk modes now complete, with static keys read from key files. 1.2.0 has breaking changes; see the [CHANGELOG](CHANGELOG.md).
 
 Implemented components:
 
@@ -372,13 +372,13 @@ Suggested BibTeX:
   title        = {NoisePQC++: A C++23 Implementation of the Noise Protocol Framework with Post-Quantum Cryptography},
   year         = {2026},
   url          = {https://github.com/nata11/NoisePQCpp},
-  version      = {1.1.0}
+  version      = {1.2.0}
 }
 ```
 
 Suggested text citation:
 
-> Ahmed, Nadeem (2026). _NoisePQC++: A C++23 Implementation of the Noise Protocol Framework with Post-Quantum Cryptography._ Version 1.1.0, 2026. https://github.com/nata11/NoisePQCpp
+> Ahmed, Nadeem (2026). _NoisePQC++: A C++23 Implementation of the Noise Protocol Framework with Post-Quantum Cryptography._ Version 1.2.0, 2026. https://github.com/nata11/NoisePQCpp
 
 For reproducibility in scholarly work, please also record the exact version,
 release tag, or commit hash used in your experiments.
@@ -395,7 +395,7 @@ its own license terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 ## Acknowledgments
 
 Built with:
-- [Botan 3.13.0](https://botan.randombit.net/) - Cryptographic primitives
+- [Botan 3.14.1](https://botan.randombit.net/) - Cryptographic primitives
 - [Catch2 v3.16.1](https://github.com/catchorg/Catch2) - Testing framework
 - [Google Benchmark v1.10.0](https://github.com/google/benchmark) - Micro benchmarking
 - [asio 1.39.0](https://github.com/chriskohlhoff/asio) - Networking (examples and network benchmarks)

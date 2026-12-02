@@ -1,6 +1,6 @@
 # NoisePQC++ Examples
 
-This directory contains comprehensive examples demonstrating the NoisePQC++ v1.1.0 API, including classical, post-quantum, and hybrid Noise Protocol patterns.
+This directory contains comprehensive examples demonstrating the NoisePQC++ v1.2.0 API, including classical, post-quantum, and hybrid Noise Protocol patterns.
 
 ## Overview
 
@@ -32,16 +32,18 @@ The examples are designed to help you learn and understand the Noise Protocol Fr
 # Configure with the appropriate toolchain file for your platform:
 #   - macOS (Apple Silicon): cmake/clang21-macOS-toolchain.cmake
 #   - Linux incl. Raspberry Pi 5 (Clang 21): cmake/clang21-linux-toolchain.cmake
-#   - Linux (GCC 15.2+): cmake/gcc15-linux-toolchain.cmake
+#   - Linux x86_64 (GCC 15.2+): cmake/gcc15-linux-toolchain.cmake
 #   - Windows (MSVC): No toolchain file needed
 
-# Example for macOS:
+# Example for macOS (Debug, for the detailed logging shown below):
 cmake -B build -S . -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE=cmake/clang21-macOS-toolchain.cmake
+  -DCMAKE_TOOLCHAIN_FILE=cmake/clang21-macOS-toolchain.cmake \
+  -DCMAKE_BUILD_TYPE=Debug
 
 # Example for Linux with Clang:
 cmake -B build -S . -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE=cmake/clang21-linux-toolchain.cmake
+  -DCMAKE_TOOLCHAIN_FILE=cmake/clang21-linux-toolchain.cmake \
+  -DCMAKE_BUILD_TYPE=Debug
 
 # Build all examples
 cmake --build build
@@ -549,7 +551,7 @@ cmake -B build -S . -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/clang21-linux-toolchai
 
 ---
 
-**Version**: NoisePQC++ v1.1.0
-**Last Updated**: 2026-11-13
-**Botan Version**: 3.13.0
+**Version**: NoisePQC++ v1.2.0
+**Last Updated**: 2026-12-02
+**Botan Version**: 3.14.1
 **Catch2 Version**: 3.16.1

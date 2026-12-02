@@ -1,0 +1,12 @@
+<required>
+</required>
+
+<if_available>
+kyber_avx2
+hash_engine_keccak
+hash_engine_keccak_avx2
+hash_engine_keccak_avx512
+</if_available>
+
+<prohibited>
+</prohibited>

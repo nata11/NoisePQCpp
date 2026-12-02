@@ -51,9 +51,10 @@ export namespace Noise
 
         /**
          * Construct a classical or PQ protocol (non-HFS).
-         * @throws ProtocolNotSupportedError If a name is unknown, or the pattern's tokens do
+         * @throws ProtocolNotSupportedError If a name is unknown, the pattern's tokens do
          *         not match the algorithm (DH tokens need a DH, KEM tokens need a KEM, and
-         *         e1/ekem1 need the HFS constructor).
+         *         e1/ekem1 need the HFS constructor), or HandshakePattern::IsValid rejects
+         *         the pattern.
          * @throws NoiseError If a Botan algorithm cannot be constructed.
          */
         Protocol(HandshakePattern hp,
@@ -68,12 +69,17 @@ export namespace Noise
               hash{hash_name},
               m_name{BuildName()} {
             CheckCombination();
+            // A caller-built pattern is checked here; the name constructor takes registered patterns
+            if (!HandshakePattern::IsValid(pattern).has_value()) {
+                throw ProtocolNotSupportedError{};
+            }
         }
 
         /**
          * Construct an HFS protocol with a secondary KEM algorithm.
-         * @throws ProtocolNotSupportedError If a name is unknown, or the combination is
-         *         incompatible: the pattern must carry e1/ekem1, dh must be a DH and kem a KEM.
+         * @throws ProtocolNotSupportedError If a name is unknown, the combination is
+         *         incompatible (the pattern must carry e1/ekem1, dh must be a DH and kem a KEM),
+         *         or HandshakePattern::IsValid rejects the pattern.
          * @throws NoiseError If a Botan algorithm cannot be constructed.
          */
         Protocol(HandshakePattern hp,
@@ -89,6 +95,10 @@ export namespace Noise
               hash{hash_name},
               m_name{BuildName()} {
             CheckCombination();
+            // A caller-built pattern is checked here; the name constructor takes registered patterns
+            if (!HandshakePattern::IsValid(pattern).has_value()) {
+                throw ProtocolNotSupportedError{};
+            }
         }
 
         /**

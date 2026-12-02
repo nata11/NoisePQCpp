@@ -1,8 +1,27 @@
 # NoisePQC++ Test Suite
 
-This directory contains the comprehensive test suite for NoisePQC++ v1.1.0 using Catch2 v3.16.1.
+This directory contains the comprehensive test suite for NoisePQC++ v1.2.0 using Catch2 v3.16.1.
 
-**Total Test Coverage**: 374 test cases across all Noise Protocol Framework components, including classical, post-quantum, and hybrid patterns.
+**Total Test Coverage**: 390 test cases across all Noise Protocol Framework components, including classical, post-quantum, and hybrid patterns.
+
+| Executable | Test cases |
+|------------|-----------:|
+| `test_cipher` | 29 |
+| `test_cipherstate` | 34 |
+| `test_dh` | 48 |
+| `test_hash` | 29 |
+| `test_symmetricstate` | 24 |
+| `test_protocol` | 25 |
+| `test_pattern` | 14 |
+| `test_handshakestate` | 103 |
+| `test_noise_pq` | 25 |
+| `test_hfs` | 51 |
+| `test_example` | 3 |
+| `test_vectors` | 2 |
+| `test_wiping` | 3 |
+| **Total** | **390** |
+
+`ctest -N` lists every test case; each executable prints its own with `--list-tests`.
 
 ## Structure
 
@@ -37,7 +56,7 @@ tests/
 # Configure with the appropriate toolchain file for your platform:
 #   - macOS (Apple Silicon): cmake/clang21-macOS-toolchain.cmake
 #   - Linux incl. Raspberry Pi 5 (Clang 21): cmake/clang21-linux-toolchain.cmake
-#   - Linux (GCC 15.2+): cmake/gcc15-linux-toolchain.cmake
+#   - Linux x86_64 (GCC 15.2+): cmake/gcc15-linux-toolchain.cmake
 #   - Windows (MSVC): No toolchain file needed
 
 # Example for macOS:
@@ -242,10 +261,20 @@ ctest --test-dir build -R "^Dh - " --verbose
 - ✅ HFS protocol strings, all DH+KEM combinations and the deferred HFS patterns
 - ✅ Rejection of non-Noise names, unregistered HFS names, malformed DH+KEM forms and incompatible combinations
 - ✅ `String()` for every registry pattern
+- ✅ The constructors that take a `HandshakePattern` reject a pattern that `HandshakePattern::IsValid` rejects, and accept every registered pattern
 
 ### Pattern Module Tests (`test_pattern.cpp`)
 - ✅ Every registry pattern passes `HandshakePattern::IsValid` (all 107: 59 classical, 13 PQ, 35 HFS)
 - ✅ The one-way flag matches the message count
+- ✅ The registry holds 107 patterns, each under its own name
+- ✅ Token sequences of the 12 interactive and 23 deferred base patterns, as the Noise specification lists them
+- ✅ Token sequences of all 35 HFS patterns (12 interactive, 23 deferred) and of the 13 PQ patterns
+- ✅ The position of `e1` and `ekem1` in the HFS patterns: `e1` directly after the first DH that follows `e` in its message (else directly after `e`), `ekem1` directly after the first `ee`
+- ✅ An HFS pattern without `e1` and `ekem1` is its base pattern
+- ✅ Pre-messages of the 3 one-way and 12 interactive patterns, as the Noise specification lists them; every HFS and PSK pattern has its base pattern's pre-messages
+- ✅ The PSK modifier: `psk0` opens message 1, `pskN` closes message N
+- ✅ `IsValid` rejects broken patterns (a repeated `e`, a DH before both keys exist, `skem` before the peer's `s`, `ekem1` without `e1`, `e1` before `e`, `e1` without `ekem1`, a pattern with no DH or KEM)
+- ✅ `ApplyHFSModifier` refuses a base pattern that cannot become an HFS pattern
 
 ### HandshakeState Module Tests (`test_handshakestate.cpp`)
 - ✅ **All 59 classical patterns** (3 one-way + 12 interactive + 23 deferred + 21 PSK)
@@ -310,6 +339,7 @@ ctest --test-dir build -R "^Dh - " --verbose
 - ✅ **Pattern transformation and HFS modifier**
 - ✅ **e1 and ekem1 token handling**
 - ✅ **HFS suffix enforcement**
+- ✅ **Misuses of the hfs modifier and of the DH+KEM form are rejected**
 - ✅ **Complete HFS handshake execution**
 - ✅ **Mixed DH/KEM algorithms** (X25519+M768, X448+M1024)
 - ✅ **Transport encryption after HFS handshake**
@@ -340,6 +370,8 @@ ctest --test-dir build -R "^Dh - " --verbose
 - ✅ All 944 vectors in `testdata/cacophony.json` (336 of them PSK)
 - ✅ Each vector run from the initiator and the responder side
 - ✅ Every message (payload and ciphertext) and the handshake hash compared
+- ✅ An inventory case asserts what the file holds: 944 vectors with 944 distinct protocol names, 336 with a PSK, 472 with 25519 and 472 with 448, 5,664 messages
+- ✅ The run asserts and prints its totals: 1,888 handshake runs (944 as initiator, 944 as responder), 11,328 messages and 1,888 handshake hashes verified
 
 **Running Test Vector Tests**:
 ```bash

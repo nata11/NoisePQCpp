@@ -158,7 +158,8 @@ export namespace Noise
          * no duplicate DH operations (Rule 3), DH only with possessed keys (Rule 1),
          * static-key DH requires ephemeral DH first (Rule 4), PSK requires ephemeral
          * key, and at least one key exchange operation must exist. Extended for
-         * PQNoise KEM tokens and HFS tokens.
+         * PQNoise KEM tokens and HFS tokens: e1 needs its sender's e, ekem1 needs ee
+         * and the peer's e1, and a pattern that has e1 must have an ekem1.
          *
          * @param pa The pattern to validate.
          * @return Success, or an error message describing the violation.
@@ -419,6 +420,11 @@ export namespace Noise
                 }
             }
 
+            // HFS: an e1 that no ekem1 encapsulates to adds no secret to the handshake.
+            if (inEither(Token_e1) && !inEither(Token_ekem1)) {
+                return std::unexpected("HFS e1 requires an ekem1");
+            }
+
             // Patterns without any DH or KEM calculations may be "valid", but are
             // nonsensical. A pattern must have at least one key exchange operation.
             if (numDHs == 0 && numKEMs == 0) {
@@ -445,14 +451,25 @@ export namespace Noise
      * by inserting e1/ekem1 tokens per the Noise Protocol HFS spec extension.
      *
      * Transformation rules:
-     * 1. Insert 'e1' after the first 'e' token. If a DH operation exists in the same
-     *    message, place 'e1' after the last DH instead.
-     * 2. Insert 'ekem1' after the first 'ee' token.
+     * 1. Insert 'e1' directly after the first DH token (ee, es, se, ss) that follows the
+     *    first 'e' in that message, or directly after 'e' when no DH follows it.
+     * 2. Insert 'ekem1' directly after the first 'ee' token.
      *
      * @param base The classical pattern to transform (e.g., PatternXX).
      * @return A new pattern with "hfs" suffix and inserted KEM tokens.
+     * @throws NoiseError If the base already has e1 or ekem1, or has no 'e' or no 'ee'
+     *         (both tokens must be added; a one-way or PQ base has no 'ee').
      */
     [[nodiscard]] inline HandshakePattern ApplyHFSModifier(const HandshakePattern& base) {
+        const auto has_hfs_token = [](const MessagePattern& msg) {
+            return std::ranges::any_of(msg.tokens, [](const Token token) {
+                return token == Token_e1 || token == Token_ekem1;
+            });
+        };
+        if (std::ranges::any_of(base.messages, has_hfs_token)) {
+            throw NoiseError("HFS base pattern already has HFS tokens");
+        }
+
         HandshakePattern hfs = base;
         hfs.m_patternName = std::string(base.m_patternName) + "hfs";
 
@@ -463,20 +480,17 @@ export namespace Noise
             // Find position of first 'e' token in this message
             auto e_pos = std::find(msg.tokens.begin(), msg.tokens.end(), Token_e);
 
-            // Rule 1: Add e1 after first 'e' (or after last DH if DH in same message)
+            // Rule 1: Add e1 after the first DH that follows 'e' (or after 'e' if no DH follows it)
             if (!e1_added && e_pos != msg.tokens.end()) {
-                // Check if there's a DH operation in this message (ee, es, se, ss)
-                auto last_dh = msg.tokens.end();
-                for (auto it = msg.tokens.begin(); it != msg.tokens.end(); ++it) {
-                    if (*it == Token_ee || *it == Token_es ||
-                        *it == Token_se || *it == Token_ss) {
-                        last_dh = it;
-                    }
-                }
+                // The first DH operation (ee, es, se, ss) after 'e' in this message, if any
+                const auto first_dh = std::ranges::find_if(e_pos + 1, msg.tokens.end(), [](const Token token) {
+                    return token == Token_ee || token == Token_es ||
+                           token == Token_se || token == Token_ss;
+                });
 
-                if (last_dh != msg.tokens.end()) {
-                    // Insert e1 after the last DH operation in this message
-                    msg.tokens.insert(last_dh + 1, Token_e1);
+                if (first_dh != msg.tokens.end()) {
+                    // Insert e1 directly after the first DH operation that follows 'e'
+                    msg.tokens.insert(first_dh + 1, Token_e1);
                 } else {
                     // Insert e1 directly after 'e'
                     msg.tokens.insert(e_pos + 1, Token_e1);
@@ -493,6 +507,11 @@ export namespace Noise
                     ekem1_added = true;
                 }
             }
+        }
+
+        // Half of an HFS pattern is not one: e1 alone is a KEM key that nothing encapsulates to
+        if (!e1_added || !ekem1_added) {
+            throw NoiseError("HFS base pattern needs both e and ee");
         }
 
         return hfs;
